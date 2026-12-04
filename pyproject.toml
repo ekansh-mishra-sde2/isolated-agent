@@ -1,0 +1,44 @@
+[project]
+name = "grounded-agent"
+version = "0.1.0"
+description = "Grounded card-service agent: hybrid retrieval over a policy corpus, account tools, enforced citations, designed refusal."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.165.1",
+    "fastembed>=0.9.1",
+    "langchain-groq>=1.2.1",
+    "langgraph>=1.2.25",
+    "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
+    "rank-bm25>=0.2.2",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/grounded_agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+markers = [
+    "live: calls the real Groq API; needs GROQ_API_KEY (skipped by default in CI unit job)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]

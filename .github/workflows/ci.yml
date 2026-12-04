@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: Lint and offline tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest -m "not live"
+
+  # The eval gate (live Groq calls, pass-rate threshold) is added in step 12 of the plan,
+  # once evals/run_evals.py exists. It will read GROQ_API_KEY from repository secrets.
