@@ -9,6 +9,7 @@ dependencies = [
     "fastembed>=0.9.1",
     "langchain-groq>=1.2.1",
     "langgraph>=1.2.25",
+    "numpy>=2.5.5",
     "pydantic>=2.14.4",
     "python-dotenv>=1.2.4",
     "rank-bm25>=0.2.2",
@@ -27,6 +28,7 @@ testpaths = ["tests"]
 addopts = "--strict-markers"
 markers = [
     "live: calls the real Groq API; needs GROQ_API_KEY (skipped by default in CI unit job)",
+    "embedding: uses the real fastembed model (downloads ~67 MB once into .fastembed_cache/)",
 ]
 
 [tool.ruff]

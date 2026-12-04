@@ -10,6 +10,9 @@ ACCOUNTS_PATH = DATA_DIR / "accounts.json"
 POLICY_CORPUS_DIR = DATA_DIR / "policy_corpus"
 ROUTING_POLICY_PATH = POLICY_CORPUS_DIR / "POL-SVC-006_service_request_routing.md"
 
+EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
+EMBEDDING_CACHE_DIR = Path(os.environ.get("FASTEMBED_CACHE_PATH", _REPO_ROOT / ".fastembed_cache"))
+
 
 def tool_failure_seed() -> int | None:
     """Seed for the simulated account-service timeout; None means truly random."""
