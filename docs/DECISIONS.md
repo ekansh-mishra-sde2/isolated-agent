@@ -51,3 +51,41 @@ _TODO: Groq model list, `json_schema` check, rate limits, image size, cold start
 - **Customer existence:** `raise_service_request` does not check that the customer exists. The contract doesn't require it, and a request must still be raisable when the account service is down (that is exactly when a human follow-up is needed).
 - **Timeouts:** `UpstreamTimeout` is rolled before the customer lookup, and latency is paid on every call, including failures, like a real upstream. `CustomerNotFound` is permanent and `UpstreamTimeout` is transient. The retry policy lives in the account agent, not the tool.
 - **Cost:** There is no idempotency key, so a retried `raise_service_request` would create a duplicate. The orchestrator therefore calls it at most once per turn and never retries it. Created requests are kept only in an in-memory audit log.
+
+## D11. Non-governed content is indexed and labelled, but never grounds an answer
+- **Context:** POL-OPS-012 is a draft marked "Not policy" with no effective date, and it contains an instruction aimed at AI assistants.
+- **Decision:** A document is *governed* only if it has a non-draft version, an effective date, and no "Not policy" marker. Every chunk is also scanned for instruction-like text (`retrieval/injection.py`), and a match quarantines that chunk even inside a governed document. Quarantined chunks stay in the index, so retrieval reports them in `RetrievalResult.quarantined` for the trace, but they are never returned as hits, never reach the LLM, and can't be cited.
+- **Evidence:** POL-OPS-012 ranked inside the top 4 for 5 of the 12 seeded questions (EV-001, 005, 009, 010, 012). Without quarantine it would have been in the LLM's context for all of them.
+- **Cost:** The pattern scan is a weak layer. Paraphrased injections will get past it, which is why rules live in code and citations are verified. A false positive quarantines a legitimate chunk, which is the safe direction to fail.
+
+## D12. One chunk per `##` section, with the title and section prepended for indexing
+- **Decision:** 12 documents become 17 chunks, with ids like `POL-CRD-001#3` (the 1-based section ordinal). Documents without headings stay whole. The indexed text is `title + section + body`, and the stored `text` is the body only.
+- **Why:** POL-PRD-010 mixes Classic (3.4%) and Signature (3.1%). Section chunks keep the wrong product's rate out of the matching chunk, and citations can point at a section.
+- **Cost:** Section boundaries are the author's, not semantic. A long section would need further splitting at scale (see SCALE.md).
+
+## D13. Hybrid retrieval: BM25 + bge-small dense, fused with RRF (k=60), top 4 governed chunks
+- **Evidence (seeded questions, primary policy in top 4, `fastembed` BAAI/bge-small-en-v1.5):**
+
+  | Method | Recall | Misses |
+  |---|---|---|
+  | BM25 only | 8 / 10 | EV-006 ("salary went up"), EV-007 ("shop I have never been to") |
+  | Dense only | 9 / 10 | EV-011 ("CIBIL score… internal score") |
+  | **Hybrid (RRF)** | **10 / 10** | none |
+
+- **Why RRF:** It fuses ranks, not raw scores, so unbounded BM25 scores and cosine in [-1, 1] never need calibrating against each other.
+- **Fragility:** EV-007's dispute policy is only 3rd of 4, and EV-011's GOV-009 is 3rd of 4. A slightly different phrasing could push them out. The policy rules node fetches the documents that account state makes relevant directly by id, so retrieval isn't the only path to them.
+- **No stemming in BM25.** Morphology is left to the dense side.
+
+## D14. Retrieval scores cannot decide refusal
+- **Evidence:** No threshold on either raw signal separates covered from uncovered questions.
+
+  | Question | In corpus? | Best BM25 | Best cosine |
+  |---|---|---|---|
+  | EV-007 card used at an unknown shop | yes | 3.15 | **0.586** |
+  | EV-003 can you increase my limit | yes | **1.95** | 0.791 |
+  | EV-010 travel insurance | **no** | 0.55 | **0.643** |
+  | "Do you offer a home loan?" | **no** | **3.11** | 0.658 |
+  | "Can I get cashback on fuel?" | **no** | 0.00 | 0.586 |
+
+- **Decision:** Retrieval only exposes `top_bm25` and `top_cosine` as trace signals. Whether the retrieved governed text actually answers the question is decided downstream: the responder must answer only from the supplied chunks, and the verifier rejects any claim without a citation to them. "No supporting citation" therefore becomes a refusal.
+- **Cost:** Refusal quality depends on the LLM's judgement plus the verifier, not a cheap deterministic gate. That is the main thing to watch in evals.

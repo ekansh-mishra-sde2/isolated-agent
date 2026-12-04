@@ -6,7 +6,10 @@ every factual claim, refuse and route when the corpus is silent, and handle a fl
 
 ## Commands
 - Install: `uv sync`
-- Unit tests (offline, no key): `uv run pytest -m "not live"`
+- Unit tests (fast, offline, no key, no model): `uv run pytest -m "not live and not embedding"`
+- Retrieval quality with the real embedding model: `uv run pytest -m embedding`
+  (first run downloads BAAI/bge-small-en-v1.5, ~67 MB, into the gitignored `.fastembed_cache/`)
+- Everything except live Groq calls (what CI runs): `uv run pytest -m "not live"`
 - All tests incl. live Groq calls: `uv run pytest`
 - Lint / format: `uv run ruff check . && uv run ruff format --check .`
 - Evals: `uv run python evals/run_evals.py` (needs `GROQ_API_KEY`)
@@ -29,8 +32,9 @@ every factual claim, refuse and route when the corpus is silent, and handle a fl
 3. Implement until the tests pass. **Never edit or delete a test to make it pass** — if a test is
    wrong, say so and change it in a separate, explained commit.
 4. Run the full offline suite and ruff before every commit.
-5. Unit tests never call the network or sleep: inject a fake LLM, a seeded RNG for tool failures,
-   and a zero latency.
+5. Unit tests (`tests/unit`) never call the network, load a model, or sleep: inject a fake LLM,
+   the hashing embedder in `tests/fakes.py`, a seeded RNG for tool failures, and a zero latency.
+   Integration tests (`tests/integration`) may use the local embedding model.
 
 ## Hard invariants (never violate)
 - `data/` is read-only. Only `tools/` may read `accounts.json`; nothing else reads it directly.
