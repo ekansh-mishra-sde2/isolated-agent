@@ -18,3 +18,8 @@ def tool_failure_seed() -> int | None:
     """Seed for the simulated account-service timeout; None means truly random."""
     raw = os.environ.get("TOOL_FAILURE_SEED", "").strip()
     return int(raw) if raw else None
+
+
+def as_of_date():
+    """'Today' for date-based policy rules — interface stub (TDD red phase)."""
+    raise NotImplementedError
