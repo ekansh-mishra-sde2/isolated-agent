@@ -1,6 +1,7 @@
 """Runtime configuration read from the environment. No secrets are defined here."""
 
 import os
+from datetime import date
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -20,6 +21,8 @@ def tool_failure_seed() -> int | None:
     return int(raw) if raw else None
 
 
-def as_of_date():
-    """'Today' for date-based policy rules — interface stub (TDD red phase)."""
-    raise NotImplementedError
+def as_of_date() -> date:
+    """'Today' for date-based policy rules. AS_OF_DATE (YYYY-MM-DD) pins it for evals and
+    demos so expected outcomes never drift; unset or blank means the real clock."""
+    raw = os.environ.get("AS_OF_DATE", "").strip()
+    return date.fromisoformat(raw) if raw else date.today()

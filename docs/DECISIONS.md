@@ -89,3 +89,27 @@ _TODO: Groq model list, `json_schema` check, rate limits, image size, cold start
 
 - **Decision:** Retrieval only exposes `top_bm25` and `top_cosine` as trace signals. Whether the retrieved governed text actually answers the question is decided downstream: the responder must answer only from the supplied chunks, and the verifier rejects any claim without a citation to them. "No supporting citation" therefore becomes a refusal.
 - **Cost:** Refusal quality depends on the LLM's judgement plus the verifier, not a cheap deterministic gate. That is the main thing to watch in evals.
+
+## D15. The agent never approves credit: a limit request is declined or referred
+- **Context:** Approval under POL-CRD-001 needs assessed income (s.2, POL-CRD-002), the debt-burden ratio after the increase (s.3), past-due history and, for thin-file customers, bureau data. None of this is in the account record.
+- **Decision:** `assess_limit_increase` returns `decline` when a mandatory rule applies (open dispute, vulnerable flag, an increase in the last 6 months, re-KYC overdue by more than 90 days). Otherwise it returns `refer` to CREDIT_OPS. Eligibility checks the agent can't evaluate are recorded as `UNKNOWN` in `internal_checks` for the credit officer, never guessed. A low score or utilisation is also referred, not declined, because neither has an approved reason code (D16).
+- **Cost:** Every eligible request needs a human. That is correct for a service agent in a regulated bank, since credit decisioning belongs to a decision system with the full data.
+
+## D16. Declines use approved reason codes only; otherwise a human gives the reason
+- **Decision:** These map to POL-GOV-009 codes: open dispute → AA04, recent increase → AA05, re-KYC overdue → AA06, and thin-file cap → AA03 (a "reduced offer"). The vulnerable flag has **no** approved code, so the customer is told only that the limit can't be increased and that a colleague will explain within 7 calendar days (POL-CRD-001 s.4). A CREDIT_OPS request carries that follow-up. The flag is never named, and POL-CON-004 is never cited to the customer, because citing the vulnerable-customer policy would itself disclose the flag.
+- **Several declines at once:** Every applicable approved code is given. If at least one exists, no human follow-up is needed, because a true approved reason can be given now.
+- **Customer-safe facts:** Facts never contain the behavioural score, utilisation, risk band or vulnerability. A property test checks this for all 10 customers.
+
+## D17. Interpretations where the policy or data is silent
+- **Thin-file:** POL-CRD-003 defines thin-file as fewer than 6 months of internal history *and* no bureau record, or fewer than 2 bureau trade lines. There is no bureau data, so fewer than 6 months of history counts as thin-file. This is conservative, since it means a lower cap plus referral, and it matches EV-005. A thin-file customer "remains eligible", so they are referred even though the 6-statement-cycle rule would otherwise fail.
+- **Statement cycles:** Approximated by `months_repayment_history`, since there is no card-open date.
+- **Fee waiver:** "Waived on spend of X" is read as spend ≥ X. Whether `card_year_spend` is the completed or the current card year is unknown, so the reply states the figures rather than asserting the fee was wrongly charged.
+- **Dates:** The 6-month bar ends on the same calendar day 6 months later (19 Jun → 19 Dec, with the day clamped at month end). KYC "more than 90 days" is strict: 90 days late is still allowed and 91 is blocked. A leap-day KYC falls due on 28 Feb.
+- **Overdue re-KYC:** This blocks increases and suppresses outbound offers, and the reply states that the account is not frozen and the existing limit is unaffected (POL-KYC-008).
+- **Contradiction:** POL-CRD-011 says 3 months between increases. POL-CRD-001 s.3 says 6 and prevails, as POL-CRD-011 itself notes. Only POL-CRD-001 is cited, and the override is kept as an internal note for the trace.
+
+## D18. Thresholds as constants, tied to policy text by drift tests; AS_OF_DATE pinned
+- **Decision:** Every number a rule uses lives in `policy/thresholds.py` as a `Threshold(value, source chunk, evidence text)`. Drift tests check that each evidence string still appears in its governed source and states the same value. Reason codes are checked verbatim against POL-GOV-009.
+- **Live-change check:** I edited a copy of the corpus (CRD-001 "6 months" → "3 months", Signature waiver 4,00,000 → 3,50,000). Exactly two tests failed, naming `INCREASE_COOLING_OFF_MONTHS` and `FEE_WAIVER_SPEND_SIGNATURE`. A policy change is a one-line constant edit, and it can't go stale silently.
+- **AS_OF_DATE:** Rules take `as_of` explicitly. `config.as_of_date()` uses `AS_OF_DATE` when it is set (evals and the demo pin `2026-12-04`), otherwise the real clock. **EV-004 flips from decline to refer on 19 Dec 2026** under the real clock.
+- **Cost:** A policy edit needs a code change (unlike queues, D9). Parsing prose rules reliably wasn't worth the risk at this size.
