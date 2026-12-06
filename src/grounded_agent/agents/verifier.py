@@ -6,8 +6,9 @@ the code-decided rule facts when there are any, otherwise to a safe refusal.
 
 These are deterministic, explainable checks, not a semantic judge: they catch invented
 figures, uncited or forbidden citations, leaked internal values, sales wording, approval
-claims and injected text. They cannot tell whether a correctly cited sentence is a fair
-reading of its source; that is what the eval set measures.
+claims, injected text, and replies that drop a key point a rule fact marks as required
+(D32). They cannot tell whether a correctly cited sentence is a fair reading of its source;
+that is what the eval set measures.
 """
 
 import re
@@ -22,6 +23,7 @@ from grounded_agent.agents.evidence import Evidence
 from grounded_agent.policy.account import Account
 from grounded_agent.retrieval.injection import looks_like_instructions
 from grounded_agent.schemas import ResponderDraft, Statement
+from grounded_agent.textmatch import contains
 
 # Violation codes: stable identifiers for traces and eval reports.
 SCHEMA = "schema"
@@ -37,6 +39,7 @@ OUTCOME_MISMATCH = "outcome_mismatch"
 REFUSAL_REASON_MISMATCH = "refusal_reason_mismatch"
 EMPTY_ANSWER = "empty_answer"
 REASON_CODES_MISMATCH = "reason_codes_mismatch"
+MISSING_FACT = "missing_fact"
 
 
 @dataclass(frozen=True)
@@ -252,6 +255,23 @@ def _check_outcome(draft: ResponderDraft, evidence: Evidence) -> Iterable[Violat
         )
 
 
+def _check_facts_kept(draft: ResponderDraft, evidence: Evidence) -> Iterable[Violation]:
+    """Each rule fact's key points must be in the reply, in any statement (D32). A refusal
+    states no facts, so it is exempt; whether it may refuse is _check_outcome's job."""
+    if draft.outcome == "refuse":
+        return
+    text = " ".join(statement.text for statement in draft.statements)
+    for fact in evidence.facts:
+        missing = [group for group in fact.must_state if not any(contains(text, p) for p in group)]
+        if missing:
+            points = "; ".join(" / ".join(repr(p) for p in group) for group in missing)
+            yield Violation(
+                MISSING_FACT,
+                f"the reply leaves out part of a rule fact ({points}); restate it in full: "
+                f'"{fact.statement}"',
+            )
+
+
 def verify(raw: RawDraft, evidence: Evidence) -> Verdict:
     try:
         draft = _parse(raw)
@@ -270,6 +290,7 @@ def verify(raw: RawDraft, evidence: Evidence) -> Verdict:
     for index, statement in enumerate(draft.statements):
         violations.extend(_check_statement(index, statement, evidence, from_question, numbers_in))
     violations.extend(_check_outcome(draft, evidence))
+    violations.extend(_check_facts_kept(draft, evidence))
     return Verdict(draft=draft, violations=tuple(violations))
 
 

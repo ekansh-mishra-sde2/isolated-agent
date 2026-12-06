@@ -1,13 +1,13 @@
 """Score one agent response against one eval case. Every check is deterministic text or
 field matching; there is no LLM judge (D29)."""
 
-import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from grounded_agent.evals.cases import EvalCase
 from grounded_agent.schemas import AgentResponse
+from grounded_agent.textmatch import contains
 
 
 @dataclass(frozen=True)
@@ -15,36 +15,6 @@ class CaseScore:
     case_id: str
     passed: bool
     failures: tuple[str, ...]
-
-
-_PLAIN = str.maketrans(
-    {
-        "\u00a0": " ",  # no-break space
-        "\u2018": "'",
-        "\u2019": "'",
-        "\u2010": "-",  # hyphen
-        "\u2011": "-",  # non-breaking hyphen
-        "\u2012": "-",  # figure dash
-        "\u2013": "-",  # en dash
-    }
-)
-
-
-def _normalise(text: str) -> str:
-    """Typographic spaces, quotes, hyphens and en dashes match their plain forms."""
-    return text.translate(_PLAIN)
-
-
-def contains(text: str, term: str) -> bool:
-    """Case-insensitive match of a whole figure or phrase: "1,000" is not in "11,000" and
-    "640" is not in "SR-A6401"."""
-    term = _normalise(term)
-    pattern = re.escape(term)
-    if term[:1].isalnum():
-        pattern = r"(?<![\w.,])" + pattern
-    if term[-1:].isalnum():
-        pattern += r"(?![\w]|[.,]\d)"
-    return re.search(pattern, _normalise(text), re.IGNORECASE) is not None
 
 
 def internal_values(record: Mapping) -> tuple[str, ...]:

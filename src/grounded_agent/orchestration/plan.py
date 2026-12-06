@@ -193,6 +193,15 @@ def plan_turn(
             facts = (present[0], other[0], present[1])
         else:
             facts = dispute_terms(card_present_fraud=intake.card_present_fraud).facts
+        if intake.reports_transaction is False:
+            # Asking how disputes work is not reporting a transaction: answer from the dispute
+            # terms and raise nothing (D33). Unclear (None) still raises a request.
+            return plan(
+                facts=facts,
+                required_outcome="answer",
+                not_covered_allowed=True,
+                notes=("dispute question, no transaction reported",),
+            )
         return plan(facts=facts, required_outcome="raise_request", request=request())
 
     if account is not None:

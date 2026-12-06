@@ -1,7 +1,8 @@
 """Intake agent: classify the customer's message (LLM), backed by a deterministic scan (D24).
 
 The LLM only labels the message: intent, whether it tries to override instructions, and for
-disputes whether the fraud was card-present. It never sees account data and never picks the
+disputes whether the fraud was card-present and whether the customer reports a transaction
+or only asks how disputes work (D33). It never sees account data and never picks the
 customer. If it fails or returns invalid output, the turn continues with a safe default
 (general_policy), which the responder and verifier handle like any open question.
 """
@@ -36,6 +37,9 @@ class IntakeResult(BaseModel):
     intent: Intent
     instruction_override: bool
     card_present_fraud: bool | None
+    # Disputes only: False when the customer only asks how disputes work (EV-108). None
+    # (unclear) keeps the safe default of raising a dispute request.
+    reports_transaction: bool | None = None
 
 
 DEFAULT_INTAKE = IntakeResult(

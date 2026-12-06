@@ -28,6 +28,33 @@ CREDIT_OPS = "CREDIT_OPS"
 class Fact:
     statement: str  # customer-safe, plain language
     citations: tuple[str, ...]  # chunk ids of governed policy sections that support it
+    # Key points the reply must keep (D32): each group lists accepted wordings, and the
+    # reply must contain one wording from every group. Empty: restating loosely is enough.
+    must_state: tuple[tuple[str, ...], ...] = ()
+
+
+# POL-KYC-008: an overdue re-KYC blocks increases, but the account is not frozen and the
+# existing limit stands. EV-006 (run 4) dropped this reassurance, so the reply must keep it.
+_NOT_FROZEN = (
+    "not frozen",
+    "isn't frozen",
+    "not been frozen",
+    "hasn't been frozen",
+    "not be frozen",
+    "won't be frozen",
+)
+_LIMIT_UNAFFECTED = (
+    "unaffected",
+    "unchanged",
+    "not affected",
+    "isn't affected",
+    "not be affected",
+    "won't be affected",
+    "stays the same",
+    "remains the same",
+    "stay the same",
+    "remain the same",
+)
 
 
 class CheckStatus(StrEnum):
@@ -238,6 +265,7 @@ def assess_limit_increase(account: Account, *, as_of: date) -> LimitIncreaseDeci
                 f"increased until it is updated. Your account is not frozen and your existing "
                 f"limit is unaffected.",
                 (t.KYC, REASON_CODE_SOURCE),
+                must_state=(_NOT_FROZEN, _LIMIT_UNAFFECTED),
             )
         )
 

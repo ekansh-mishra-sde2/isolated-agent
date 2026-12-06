@@ -111,6 +111,7 @@ def build_graph(deps: Deps):
                 intent=outcome.result.intent,
                 instruction_override=outcome.result.instruction_override,
                 card_present_fraud=outcome.result.card_present_fraud,
+                reports_transaction=outcome.result.reports_transaction,
                 injection_scan=outcome.injection_scan,
                 source=outcome.source,
                 error=outcome.error,

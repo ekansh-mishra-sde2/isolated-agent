@@ -38,8 +38,8 @@ def build_responder_request(evidence: Evidence, feedback: tuple[Violation, ...] 
         + delimit(evidence.question, "customer_question"),
         f"Required outcome: {required}",
         f"Reason codes to give: {codes}",
-        "Facts decided by policy rules (already correct; restate, never contradict):\n"
-        + (facts or "- none"),
+        "Facts decided by policy rules (already correct; restate every one in full, never "
+        "contradict):\n" + (facts or "- none"),
         "Sources (cite by the id in square brackets):\n" + (sources or "(none)"),
     ]
     if feedback:
