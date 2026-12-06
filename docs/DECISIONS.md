@@ -283,3 +283,59 @@ Groq part run on 2026-12-06 with `scripts/spike_groq.py`. Raw results: `docs/spi
     - EV-108 raises a DISPUTES request for an informational question. The dispute intent always raises one.
     - EV-113 cites POL-SVC-005 for an empathy sentence.
     - EV-117 says "may affect limit increases" where the policy says "may not be increased".
+
+## D32. A reply must keep each rule fact's key points
+- **Context:** In run 4, EV-006's re-KYC decline said the limit can't be increased but left out "your account is not frozen and your existing limit is unaffected". That sentence was in the rule fact, and POL-KYC-008 states it ("Existing limits are unaffected… The account is not frozen solely on this basis"). The reply still passed, because the verifier checks that every statement is supported, not that every fact is stated.
+- **Decision:** A `Fact` can list `must_state`, its key points. Each point is a group of accepted wordings, such as "not frozen", "isn't frozen" or "hasn't been frozen". The verifier rejects any reply that isn't a refusal and lacks a wording from every group, with the code `missing_fact`. The feedback quotes the whole fact so the regenerated draft can restate it. If the second draft also fails, the reply falls back to the rule facts verbatim (D21), and those always contain their own key points; a test checks this for every customer.
+- **Where it is set:** only on the overdue re-KYC fact, with two points: the account is not frozen, and the existing limit is unaffected. These are the points the policy states and a customer would most want to hear. Other facts keep loose restating, because run 4 showed no other fact losing a point. A wider list would mean more regenerations for little gain.
+- **Refusals are exempt:** a not-covered refusal (D31) states no facts. Whether it may refuse at all is still the outcome check's job.
+- **Prompt:** `responder-v2`. Rule 4 now asks for every fact in full, including any part saying what is not affected or not changed. The request header reads "restate every one in full".
+- **Matching:** the verifier and the eval scorer now share one phrase matcher, `grounded_agent.textmatch`. It is case-insensitive, matches whole words, and treats typographic apostrophes and hyphens as plain ones.
+- **Eval change:** EV-006 now also requires "not frozen" or an accepted variant. This is my addition; the supplied expectation (decline with reason, AA06, cite POL-KYC-008) is unchanged. The run 4 reply would now fail.
+- **Limit:** this is still lexical. It proves a wording is present, not that the sentence around it is right, so "your account is not frozen" inside a wrong sentence would pass.
+
+## D33. Asking how disputes work is not reporting a transaction
+- **Context:** In run 4, EV-108 ("How long do I have to dispute a transaction on my statement?") was answered correctly, 60 days, but the reply also raised a DISPUTES request. The planner raised one for every `dispute` intent, so a customer who only asked a question got a case opened in their name.
+- **Decision:** Intake (`intake-v2`) adds `reports_transaction`, for disputes only:
+  - **true:** the customer reports a transaction or asks to dispute one;
+  - **false:** they only ask how disputes work (time limits, provisional credit, the process);
+  - **null:** unclear, and the default.
+  
+  When it is false, the planner answers from the dispute terms: the 60-day window, and both credit timelines unless the fraud type is known. The required outcome is "answer", no request is raised, and a not-covered refusal is allowed as for the other informational answers (D31). When it is true or null, a DISPUTES request is raised as before.
+- **Why null raises a request:** missing a real fraud report costs more than an unneeded request, so the uncertain case keeps the old behaviour.
+- **Not extended to routing-only intents:** "How do I block my card?" still raises a card-block request. A lost card is urgent, and intake mislabelling a real loss as a question would leave the card open. That trade-off needs its own cases first.
+- **Trace:** the intake span records `reports_transaction`.
+- **Eval changes:**
+  - EV-108 now requires an answer with no request; before, it allowed "answer or raise request".
+  - EV-122 is new: "I want to dispute a charge on my last statement." It must still be routed to DISPUTES.
+  - EV-123 is new: "If I raise a dispute, how quickly will I get provisional credit?" It must give both timelines and raise nothing.
+
+## D34. Runs 5 and 6: numbers in words, spaced percent signs, and two check fixes
+- **Run 5, all 35 cases** (`run-20261206T073402Z.json`, commit `b8f227a`, prompts `intake-v2` and `responder-v2`): **32/35 as scored**. That is 12/12 supplied and 20/23 own, every call on gpt-oss-120b, with no regenerations and no fallbacks. It ran at a 2.29 s median and used 67,987 tokens in all.
+  - **D32 and D33 work:**
+    - EV-006 now says "your account is not frozen and your existing limit remains unchanged".
+    - EV-108 and EV-123 are answered with no request; intake labelled both `reports_transaction: false`.
+    - EV-007, EV-113 and EV-122 were labelled `true` and routed to DISPUTES, or told nothing was logged when the request tool failed (EV-113).
+    - EV-117 no longer softens "may not be increased".
+  - **The three failures:**
+    - **EV-119** is the known two-question gap.
+    - **EV-101 was a check error.** The reply was the late-fee rule fact word for word: "₹500 (balances up to ₹10,000 are charged ₹500; above that, ₹1,000)". The case forbade any "1,000", so it failed the agent's own designed fact. Responder v2's "restate every fact in full" made the model copy the fact instead of shortening it. The case now forbids ₹1,000 *as this customer's fee* ("is ₹1,000", "fee of ₹1,000"). Tests show it accepts the fact and still rejects the wrong band. Separate commit.
+    - **EV-102 was a scorer error.** The reply said "2.5 %" with a narrow no-break space (U+202F), which `contains` didn't normalise. Thin and narrow spaces are now plain spaces, and a space before "%" is ignored.
+  - **Re-scored** with the corrected checks, the same saved replies give **34/35**: 12/12 supplied, 22/23 own, with EV-119 the only failure.
+- **Found by reading the run 5 replies:** with both credit timelines stated (EV-108, EV-122), the fact "within 10 working days for this type of dispute" read as if the customer's dispute were not card-present fraud. The wording was there before, but loose restating hid it. It now says "for disputes other than card-present fraud claims", after POL-SVC-005's "all other categories".
+- **Run 6, the 5 dispute cases plus EV-101 and EV-102** (`run-20261206T074931Z.json`, commit `65dc006`): **6/7**.
+  - The new dispute wording appears in EV-108, EV-122 and EV-123, and EV-101 and EV-102 pass.
+  - **The fallback chain worked live.** gpt-oss-120b started returning 429s partway through, most likely the daily token limit, since the pacer keeps the per-minute rate under the cap. EV-113's and EV-122's responder calls were served by gpt-oss-20b, and EV-123 ran on it entirely. All passed.
+  - **EV-007 failed:** "within **five** working days" and "within **sixty** days". The facts are right, but the eval wanted digits.
+- **Numbers in words. The decision:**
+  - **The gap:** the verifier's figure check read only digits, so a wrong number in words ("within three working days") would have passed. Number words already appeared under responder-v1 (EV-005 "three months", EV-116 "four visits"); under v2 they reached the dispute timelines. Every one so far was correct.
+  - **Verifier:** zero to ninety-nine written as words now count as figures in a draft, and as numbers in a source, because the corpus itself writes "two reversals" and "one of the approved reason codes". A word must be supported by a cited source like a digit.
+  - **Checked against history:** every number word in runs 2–6 is supported by the text it cites, so no past reply would have been rejected.
+  - **Scorer:** `contains` reads "five working days" as "5 working days".
+  - **Prompt:** `responder-v3` asks for numbers in digits, as the sources write them, and drops v2's "in plain words".
+  - **Limit:** larger numbers in words ("one thousand", "two lakh") are not parsed. The corpus writes such amounts in digits.
+- **Run 7, responder-v3 on six cases** (`run-20261206T075520Z.json`, commit `b645876`; EV-005, EV-006, EV-007, EV-108, EV-113, EV-116): **6/6**.
+  - Every number came out in digits, including the four cases that used words before.
+  - gpt-oss-120b was still returning 429s, so 11 of the 12 calls were answered by gpt-oss-20b. On 20b, EV-006 still keeps "not frozen and your existing limit is unaffected".
+  - **A weaker reply the checks don't catch:** 20b's EV-005 says "1.25 times your current limit, which is ₹1,50,000". ₹1,50,000 is the cap, not the current limit. The figure is cited and supported, so a lexical verifier can't see the misattribution.
+- **No full run on responder-v3:** the main model's daily token limit was reached, and a full run on the fallback model wouldn't be comparable with runs 1–5. The next full run should use gpt-oss-120b.

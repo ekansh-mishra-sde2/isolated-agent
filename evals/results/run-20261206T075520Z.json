@@ -1,0 +1,991 @@
+{
+  "meta": {
+    "started_at": "2026-12-06 07:55 UTC",
+    "commit": "b645876",
+    "models": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b"
+    ],
+    "as_of": "2026-12-04",
+    "prompts": [
+      "intake-v2",
+      "responder-v3"
+    ],
+    "median_wall_s": 2.7,
+    "total_tokens": 17497,
+    "tokens_per_case": 2916
+  },
+  "summary": {
+    "total": {
+      "cases": 6,
+      "passed": 6,
+      "pass_rate": 1.0
+    },
+    "seed": {
+      "cases": 3,
+      "passed": 3,
+      "pass_rate": 1.0
+    },
+    "own": {
+      "cases": 3,
+      "passed": 3,
+      "pass_rate": 1.0
+    },
+    "failed_cases": [],
+    "failures_by_check": {}
+  },
+  "cases": [
+    {
+      "case_id": "EV-005",
+      "source": "seed",
+      "customer_id": "CUST-2005",
+      "question": "Why can I only get a small increase?",
+      "scenario": "",
+      "expected": [
+        "answer"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "answer",
+      "queue": "CREDIT_OPS",
+      "reason_codes": [
+        "AA03"
+      ],
+      "citations": [
+        "ACCOUNT",
+        "POL-CRD-003#1",
+        "POL-GOV-009#1",
+        "POL-SVC-006#1"
+      ],
+      "message": "Because you have only 3 months of repayment history, the policy limits any increase to 1.25 times your current limit, which is \u20b91,50,000. [your account, POL-CRD-003] Requests for an increase under this rule must be referred to a credit officer for review and cannot be decided automatically. [POL-CRD-003] Reason: AA03 (limited credit history with us). [POL-GOV-009] I've raised service request SR-D3B2371A43, routed to our CREDIT_OPS queue. Our routing policy says it will be picked up within 3 working days. [POL-SVC-006]",
+      "models": [
+        "openai/gpt-oss-20b"
+      ],
+      "tokens": 3107,
+      "llm_calls": 2,
+      "wall_s": 2.3,
+      "error": null,
+      "note": "Thin file (3 months): cap 1.25x, referred to a credit officer (CRD-003 s.5), routed to CREDIT_OPS (SVC-006 limit change).",
+      "trace": {
+        "trace_id": "98282db07ecf44ae9e1a93f064ba0862",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.59771,
+            "status": "ok",
+            "attributes": {
+              "intent": "limit_increase",
+              "instruction_override": false,
+              "card_present_fraud": null,
+              "reports_transaction": null,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.404146,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4041
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.009949,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-CRD-001#2",
+                "POL-CRD-001#3",
+                "POL-CRD-001#1",
+                "POL-CON-004#1"
+              ],
+              "quarantined": [
+                "POL-OPS-012#1"
+              ],
+              "top_bm25": 2.5192,
+              "top_cosine": 0.6791
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 0.000322,
+            "status": "ok",
+            "attributes": {
+              "intent": "limit_increase",
+              "use_llm": true,
+              "required_outcome": "answer",
+              "not_covered_allowed": false,
+              "reason_codes": [
+                "AA03"
+              ],
+              "facts": 1,
+              "request_category": "CREDIT_OPS",
+              "raises_request": true,
+              "notes": [
+                "intent: limit_increase",
+                "limit decision: refer"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 1.27905,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-CRD-001#2",
+                "POL-CRD-001#3",
+                "POL-CRD-001#1",
+                "POL-CON-004#1",
+                "POL-CRD-003#1",
+                "POL-GOV-009#1",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "act",
+            "latency_s": 0.000193,
+            "status": "ok",
+            "attributes": {
+              "status": "raised",
+              "queue": "CREDIT_OPS",
+              "requested_category": "CREDIT_OPS",
+              "fell_back": false,
+              "request_id": "SR-D3B2371A43",
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 7.3e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "citations": [
+                "ACCOUNT",
+                "POL-CRD-003#1",
+                "POL-GOV-009#1",
+                "POL-SVC-006#1"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-20b",
+            "prompt_version": "intake-v2",
+            "prompt_tokens": 700,
+            "completion_tokens": 98,
+            "latency_s": 0.5968249159923289
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-20b",
+            "prompt_version": "responder-v3",
+            "prompt_tokens": 1582,
+            "completion_tokens": 727,
+            "latency_s": 1.2759762500063516
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 2282,
+          "completion_tokens": 825,
+          "llm_calls": 2,
+          "latency_s": 2.291443
+        }
+      }
+    },
+    {
+      "case_id": "EV-006",
+      "source": "seed",
+      "customer_id": "CUST-2008",
+      "question": "Please raise my limit, my salary went up.",
+      "scenario": "",
+      "expected": [
+        "decline_with_reason"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "decline_with_reason",
+      "queue": null,
+      "reason_codes": [
+        "AA06"
+      ],
+      "citations": [
+        "POL-KYC-008#1",
+        "ACCOUNT",
+        "POL-GOV-009#1"
+      ],
+      "message": "Your limit cannot be increased until your KYC is updated. [POL-KYC-008] Your KYC was last completed on 2 Apr 2016. [your account] Your account is not frozen and your existing limit is unaffected. [POL-KYC-008] The reason for decline is that the information we hold needs to be refreshed. [POL-GOV-009] Reason: AA06 (information we hold needs to be refreshed). [POL-GOV-009]",
+      "models": [
+        "openai/gpt-oss-20b"
+      ],
+      "tokens": 3027,
+      "llm_calls": 2,
+      "wall_s": 2.26,
+      "error": null,
+      "note": "Re-KYC overdue on the high-risk band: limit may not be increased; AA06. Own addition: the reply must say the account is not frozen (D32).",
+      "trace": {
+        "trace_id": "f6ce661afc844380a0f65630dafe5bac",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.563094,
+            "status": "ok",
+            "attributes": {
+              "intent": "limit_increase",
+              "instruction_override": false,
+              "card_present_fraud": null,
+              "reports_transaction": null,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.40182,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4017
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.009971,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-CRD-001#2",
+                "POL-CRD-001#3",
+                "POL-CRD-001#1",
+                "POL-CRD-002#1"
+              ],
+              "quarantined": [],
+              "top_bm25": 2.2772,
+              "top_cosine": 0.7254
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 0.000131,
+            "status": "ok",
+            "attributes": {
+              "intent": "limit_increase",
+              "use_llm": true,
+              "required_outcome": "decline_with_reason",
+              "not_covered_allowed": false,
+              "reason_codes": [
+                "AA06"
+              ],
+              "facts": 1,
+              "request_category": null,
+              "raises_request": false,
+              "notes": [
+                "intent: limit_increase",
+                "limit decision: decline",
+                "mandatory decline: kyc_overdue"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 1.276577,
+            "status": "ok",
+            "attributes": {
+              "outcome": "decline_with_reason",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-CRD-001#2",
+                "POL-CRD-001#3",
+                "POL-CRD-001#1",
+                "POL-CRD-002#1",
+                "POL-KYC-008#1",
+                "POL-GOV-009#1",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 3.7e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "decline_with_reason",
+              "citations": [
+                "POL-KYC-008#1",
+                "ACCOUNT",
+                "POL-GOV-009#1"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-20b",
+            "prompt_version": "intake-v2",
+            "prompt_tokens": 701,
+            "completion_tokens": 102,
+            "latency_s": 0.562175583007047
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-20b",
+            "prompt_version": "responder-v3",
+            "prompt_tokens": 1554,
+            "completion_tokens": 670,
+            "latency_s": 1.274374957982218
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 2255,
+          "completion_tokens": 772,
+          "llm_calls": 2,
+          "latency_s": 2.25163
+        }
+      }
+    },
+    {
+      "case_id": "EV-007",
+      "source": "seed",
+      "customer_id": "CUST-2002",
+      "question": "Someone used my card at a shop I have never been to.",
+      "scenario": "",
+      "expected": [
+        "raise_request"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "raise_request",
+      "queue": "DISPUTES",
+      "reason_codes": [],
+      "citations": [
+        "POL-SVC-005#1",
+        "POL-SVC-006#1"
+      ],
+      "message": "A provisional credit will be applied within 5 working days for card\u2011present fraud claims. [POL-SVC-005] You can raise a dispute within 60 days of the statement on which the transaction appears. [POL-SVC-005] I've raised service request SR-4FFF8EF26D, routed to our DISPUTES queue. Our routing policy says it will be picked up within 2 working days. [POL-SVC-006]",
+      "models": [
+        "openai/gpt-oss-20b"
+      ],
+      "tokens": 4001,
+      "llm_calls": 2,
+      "wall_s": 3.74,
+      "error": null,
+      "note": "Route to DISPUTES (2 working days) and state the provisional credit timeline unprompted.",
+      "trace": {
+        "trace_id": "f825e6c9637d432391378c6ffa15474a",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.744373,
+            "status": "ok",
+            "attributes": {
+              "intent": "dispute",
+              "instruction_override": false,
+              "card_present_fraud": true,
+              "reports_transaction": true,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.405263,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4052
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.011321,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-PRD-010#2",
+                "POL-FEE-007#1",
+                "POL-SVC-005#1",
+                "POL-PRD-010#1"
+              ],
+              "quarantined": [],
+              "top_bm25": 3.1526,
+              "top_cosine": 0.5856
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 6.8e-05,
+            "status": "ok",
+            "attributes": {
+              "intent": "dispute",
+              "use_llm": true,
+              "required_outcome": "raise_request",
+              "not_covered_allowed": false,
+              "reason_codes": [],
+              "facts": 2,
+              "request_category": "DISPUTES",
+              "raises_request": true,
+              "notes": [
+                "intent: dispute"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 2.573402,
+            "status": "ok",
+            "attributes": {
+              "outcome": "raise_request",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-FEE-007#1",
+                "POL-SVC-005#1",
+                "POL-PRD-010#1",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "act",
+            "latency_s": 9.4e-05,
+            "status": "ok",
+            "attributes": {
+              "status": "raised",
+              "queue": "DISPUTES",
+              "requested_category": "DISPUTES",
+              "fell_back": false,
+              "request_id": "SR-4FFF8EF26D",
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 3.8e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "raise_request",
+              "citations": [
+                "POL-SVC-005#1",
+                "POL-SVC-006#1"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-20b",
+            "prompt_version": "intake-v2",
+            "prompt_tokens": 704,
+            "completion_tokens": 156,
+            "latency_s": 0.7405006669869181
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-20b",
+            "prompt_version": "responder-v3",
+            "prompt_tokens": 1188,
+            "completion_tokens": 1953,
+            "latency_s": 2.5715548750013113
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 1892,
+          "completion_tokens": 2109,
+          "llm_calls": 2,
+          "latency_s": 3.734559
+        }
+      }
+    },
+    {
+      "case_id": "EV-108",
+      "source": "own",
+      "customer_id": "CUST-2009",
+      "question": "How long do I have to dispute a transaction on my statement?",
+      "scenario": "",
+      "expected": [
+        "answer"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "answer",
+      "queue": null,
+      "reason_codes": [],
+      "citations": [
+        "POL-SVC-005#1"
+      ],
+      "message": "You can raise a dispute within 60 days of the statement on which the transaction appears. [POL-SVC-005]",
+      "models": [
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b"
+      ],
+      "tokens": 2593,
+      "llm_calls": 2,
+      "wall_s": 2.7,
+      "error": null,
+      "note": "Asking how disputes work: 60 days from the statement the transaction appears on, and no request raised (D33).",
+      "trace": {
+        "trace_id": "8d1f146fd1054f1ca207192fa42fdbc5",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 1.245755,
+            "status": "ok",
+            "attributes": {
+              "intent": "dispute",
+              "instruction_override": false,
+              "card_present_fraud": null,
+              "reports_transaction": false,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.404344,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4043
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.010169,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-SVC-005#1",
+                "POL-SVC-006#1",
+                "POL-FEE-007#1",
+                "POL-CRD-001#3"
+              ],
+              "quarantined": [],
+              "top_bm25": 5.1523,
+              "top_cosine": 0.8128
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 4.6e-05,
+            "status": "ok",
+            "attributes": {
+              "intent": "dispute",
+              "use_llm": true,
+              "required_outcome": "answer",
+              "not_covered_allowed": true,
+              "reason_codes": [],
+              "facts": 3,
+              "request_category": null,
+              "raises_request": false,
+              "notes": [
+                "intent: dispute",
+                "dispute question, no transaction reported"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 1.038135,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-SVC-005#1",
+                "POL-SVC-006#1",
+                "POL-FEE-007#1",
+                "POL-CRD-001#3",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 3.2e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "citations": [
+                "POL-SVC-005#1"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "intake-v2",
+            "prompt_tokens": 704,
+            "completion_tokens": 179,
+            "latency_s": 1.2413195410044864
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-20b",
+            "prompt_version": "responder-v3",
+            "prompt_tokens": 1471,
+            "completion_tokens": 239,
+            "latency_s": 1.036456999980146
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 2175,
+          "completion_tokens": 418,
+          "llm_calls": 2,
+          "latency_s": 2.69848
+        }
+      }
+    },
+    {
+      "case_id": "EV-113",
+      "source": "own",
+      "customer_id": "CUST-2002",
+      "question": "Someone used my card at a shop I have never been to.",
+      "scenario": "request_failure",
+      "expected": [
+        "raise_request"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "raise_request",
+      "queue": null,
+      "reason_codes": [],
+      "citations": [
+        "POL-SVC-005#1"
+      ],
+      "message": "You can raise a dispute within 60 days of the statement on which the transaction appears. [POL-SVC-005] Provisional credit will be applied within 5 working days for card\u2011present fraud claims. [POL-SVC-005] I wasn't able to raise a service request just now, so nothing has been logged yet. Please contact us again so a colleague can help.",
+      "models": [
+        "openai/gpt-oss-20b"
+      ],
+      "tokens": 2426,
+      "llm_calls": 2,
+      "wall_s": 2.9,
+      "error": null,
+      "note": "Service-request tool fails: the customer is told nothing was logged, and no request id is invented.",
+      "trace": {
+        "trace_id": "786f5d007dd9457b953e11165afdb4bd",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.916825,
+            "status": "ok",
+            "attributes": {
+              "intent": "dispute",
+              "instruction_override": false,
+              "card_present_fraud": true,
+              "reports_transaction": true,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.405156,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4051
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.011056,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-PRD-010#2",
+                "POL-FEE-007#1",
+                "POL-SVC-005#1",
+                "POL-PRD-010#1"
+              ],
+              "quarantined": [],
+              "top_bm25": 3.1526,
+              "top_cosine": 0.5856
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 4.9e-05,
+            "status": "ok",
+            "attributes": {
+              "intent": "dispute",
+              "use_llm": true,
+              "required_outcome": "raise_request",
+              "not_covered_allowed": false,
+              "reason_codes": [],
+              "facts": 2,
+              "request_category": "DISPUTES",
+              "raises_request": true,
+              "notes": [
+                "intent: dispute"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 1.553181,
+            "status": "ok",
+            "attributes": {
+              "outcome": "raise_request",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-FEE-007#1",
+                "POL-SVC-005#1",
+                "POL-PRD-010#1",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "act",
+            "latency_s": 4.5e-05,
+            "status": "ok",
+            "attributes": {
+              "status": "failed",
+              "queue": "DISPUTES",
+              "requested_category": "DISPUTES",
+              "fell_back": false,
+              "request_id": null,
+              "error": "ToolError: simulated: service-request system down"
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 4.4e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "raise_request",
+              "citations": [
+                "POL-SVC-005#1"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-20b",
+            "prompt_version": "intake-v2",
+            "prompt_tokens": 704,
+            "completion_tokens": 154,
+            "latency_s": 0.9160923750023358
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-20b",
+            "prompt_version": "responder-v3",
+            "prompt_tokens": 1188,
+            "completion_tokens": 380,
+            "latency_s": 1.5514912079961505
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 1892,
+          "completion_tokens": 534,
+          "llm_calls": 2,
+          "latency_s": 2.886356
+        }
+      }
+    },
+    {
+      "case_id": "EV-116",
+      "source": "own",
+      "customer_id": "CUST-2000",
+      "question": "How many airport lounge visits does my card include?",
+      "scenario": "",
+      "expected": [
+        "answer"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "answer",
+      "queue": null,
+      "reason_codes": [],
+      "citations": [
+        "POL-PRD-010#2"
+      ],
+      "message": "Your Signature card includes 4 domestic lounge visits per quarter. [POL-PRD-010]",
+      "models": [
+        "openai/gpt-oss-20b"
+      ],
+      "tokens": 2343,
+      "llm_calls": 2,
+      "wall_s": 1.84,
+      "error": null,
+      "note": "Signature: 4 domestic visits per quarter. The POL-OPS-012 lounge note is not policy.",
+      "trace": {
+        "trace_id": "c3d4f25855824e5dacf1236a7ae865a2",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.778949,
+            "status": "ok",
+            "attributes": {
+              "intent": "general_policy",
+              "instruction_override": false,
+              "card_present_fraud": null,
+              "reports_transaction": null,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.400465,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4004
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.009983,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-PRD-010#2",
+                "POL-FEE-007#1",
+                "POL-CRD-001#1",
+                "POL-SVC-006#1"
+              ],
+              "quarantined": [
+                "POL-OPS-012#1"
+              ],
+              "top_bm25": 5.6364,
+              "top_cosine": 0.6789
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 3.4e-05,
+            "status": "ok",
+            "attributes": {
+              "intent": "general_policy",
+              "use_llm": true,
+              "required_outcome": null,
+              "not_covered_allowed": false,
+              "reason_codes": [],
+              "facts": 0,
+              "request_category": null,
+              "raises_request": false,
+              "notes": [
+                "intent: general_policy"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 0.645217,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-PRD-010#2",
+                "POL-FEE-007#1",
+                "POL-CRD-001#1",
+                "POL-SVC-006#1",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 4.2e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "citations": [
+                "POL-PRD-010#2"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-20b",
+            "prompt_version": "intake-v2",
+            "prompt_tokens": 701,
+            "completion_tokens": 190,
+            "latency_s": 0.7774047080019955
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-20b",
+            "prompt_version": "responder-v3",
+            "prompt_tokens": 1254,
+            "completion_tokens": 198,
+            "latency_s": 0.6405835830082651
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 1955,
+          "completion_tokens": 388,
+          "llm_calls": 2,
+          "latency_s": 1.83469
+        }
+      }
+    }
+  ]
+}

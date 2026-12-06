@@ -17,12 +17,14 @@ A banking card-service agent that answers a customer's question using **only** a
   - a verifier that checks every draft, and service-request routing;
   - assembly of the reply.
 - **Grounding:** the customer id always comes from the session, never from the LLM. Every statement the customer sees has passed the verifier and carries a citation to a governed policy section or to the customer's own account data.
-- **Measured:** 641 offline tests, a Groq model check (spike), and 33 eval cases run against the real models. The 33 are the 12 supplied cases plus 21 of my own.
-  - The latest full run, on the current code, passed **32/33 (97%)**. All 12 supplied cases pass, and every call was answered by the main model.
-  - The one failure is the known two-question gap (EV-119).
-  - I read every passing reply, and all are on-target. A few are weaker than they should be; see [Evaluation](#evaluation).
+- **Measured:** 682 offline tests, a Groq model check (spike), and 35 eval cases run against the real models. The 35 are the 12 supplied cases plus 23 of my own.
+  - The latest full run (run 5) scored **32/35**. All 12 supplied cases pass.
+  - Two of its failures were errors in my checks, not in the agent (EV-101, EV-102). The checks were fixed in separate commits, and the same saved replies re-score **34/35**. The one real failure is the known two-question gap (EV-119).
+  - I read every reply. Run 5 is the first run after fixing the two weak replies that run 4 found:
+    - EV-006 now keeps "your account is not frozen";
+    - EV-108 no longer opens a dispute request for a question.
+  - Reading the replies also turned up a misleading dispute-timeline sentence and a verifier gap for numbers written as words ("five working days"). Both are fixed; see [Evaluation](#evaluation).
   - An earlier run hid an off-target pass (EV-115). It has been fixed and the case tightened.
-  - Details are in [Evaluation](#evaluation).
 
 ## 2. What I deliberately did not build, and why
 
@@ -39,16 +41,17 @@ A banking card-service agent that answers a customer's question using **only** a
 3. Handle more than one intent per turn (EV-119).
 4. Add a semantic check to the verifier, beside the lexical one. One option is Groq's `llama-prompt-guard-2`, which is available on this key, as an extra injection check.
 5. Add more Hinglish and paraphrased cases to the evals. Only one Hinglish case exists today.
-6. Make the verifier require that each rule fact is stated, not only that what's stated is supported (EV-006 in run 4 dropped "your account is not frozen").
-7. Raise a dispute request only when the customer reports a transaction, not for a general "how long do I have" question (EV-108).
+6. Mark key points on more rule facts, such as the date a limit can be reconsidered. Today only the re-KYC reassurance is enforced ([D32](docs/DECISIONS.md)).
+7. Tell questions from requests for the routing-only intents too, such as "how do I block my card?", once there are cases for it. Today only disputes make that distinction ([D33](docs/DECISIONS.md)).
 
 ## 4. What I would not trust about this submission, and how you would find out
 
 - **Refusal depends on the LLM plus the verifier.** No retrieval score can tell "covered" from "not covered" ([D14](docs/DECISIONS.md)). A new out-of-corpus question that sounds like a covered one may get a cited but off-target answer. To find out, add such questions to `evals/cases.csv` and read `evals/results/latest.md`.
 - **A decided outcome still applies whatever was asked.** Fee and terms questions may now be refused as "not covered" ([D31](docs/DECISIONS.md)). But a question that intake labels as a limit request or a dispute always gets that decision, even if it is really about something else. To find out, ask an uncovered question worded like a limit or dispute request and check that the reply addresses it.
 - **Intake labels vary between runs, even at temperature 0.** EV-115 was labelled differently in each of its three runs. Every outcome is still checked by the planner and verifier, but different labels can take different paths.
-- **A reply can leave out a rule fact.** The verifier checks that every statement is supported, not that every fact is stated. In run 4, EV-006's decline left out "your account is not frozen", which the rules supply. To find out, compare each reply with the `facts` the plan produced, which are in the trace.
-- **The verifier is lexical.** It checks citations, figures and forbidden content, but not meaning. A statement can cite the right section and still misread it. Figures the customer typed in are allowed back in the reply. To find out, read the statements in an eval run's JSON next to the cited sections.
+- **A reply can still leave out part of most rule facts.** The verifier enforces only the key points a fact marks, and today only the re-KYC fact marks any ("not frozen", "limit unaffected"; [D32](docs/DECISIONS.md)). Other facts can be restated partially. The check is also lexical: it proves a wording is there, not that its sentence is right. To find out, compare each reply with the `facts` the plan produced, which are in the trace.
+- **Whether a dispute request is raised depends on an intake label.** A question about how disputes work is answered without a request; a reported transaction, or an unclear message, gets one ([D33](docs/DECISIONS.md)). If intake labels a real report as a question, no request is raised. To find out, run reworded fraud reports through the evals and check that each is routed to DISPUTES.
+- **The verifier is lexical.** It checks citations, figures and forbidden content, but not meaning. A statement can cite the right section and still misread it. Figures the customer typed in are allowed back in the reply. Numbers in words are checked only up to ninety-nine ([D34](docs/DECISIONS.md)). To find out, read the statements in an eval run's JSON next to the cited sections.
 - **Retrieval is fragile for two questions.** For EV-007 and EV-011 the right policy ranks only 3rd of 4 ([D13](docs/DECISIONS.md)). The rules fetch the key sections by id, so these cases still pass, but a rephrased question could miss.
 - **The injection scan is pattern-based.** A paraphrased injection in the corpus would get past the scan. The planted note in POL-OPS-012 is also quarantined because the document is marked "Not policy". Even if text got through, rules live in code and only verified, cited statements reach the customer.
 - **The other-customer rule matches ids only.** "My husband's card" isn't caught, though the tools can only read the session's customer, so no other customer's data can be returned ([D30](docs/DECISIONS.md)).
@@ -175,9 +178,13 @@ The full records, with context and cost, are in [docs/DECISIONS.md](docs/DECISIO
 
 **Cases** ([evals/cases.csv](evals/cases.csv)):
 - The **12 supplied cases**, unchanged; a test checks them against `data/eval_seed.csv`.
-- **21 of my own:** fees and the late-fee tier; a goodwill reversal the agent must not promise; routing to every queue; the dispute window; an injection in the question; another customer's data; an unknown customer; a dead account service; a failing request tool; product-specific terms; an answer from the account; a Hinglish question; a two-intent question.
+- **23 of my own:** fees and the late-fee tier; a goodwill reversal the agent must not promise; routing to every queue; questions about disputes that must not open one, and a reported charge that must; an injection in the question; another customer's data; an unknown customer; a dead account service; a failing request tool; product-specific terms; an answer from the account; a Hinglish question; a two-intent question.
 
-Every expectation comes from the policy text, not from what the code does. The only change to a supplied case is EV-003: the reply must not cite POL-CON-004, because that would reveal the vulnerable flag. The reason is in the case note and in [D29](docs/DECISIONS.md).
+Every expectation comes from the policy text, not from what the code does. Two supplied cases have changes:
+- **EV-003:** the reply must not cite POL-CON-004, because that would reveal the vulnerable flag ([D29](docs/DECISIONS.md)).
+- **EV-006:** the reply must also say the account is not frozen, as POL-KYC-008 states ([D32](docs/DECISIONS.md)). This adds a check; the supplied expectation is unchanged.
+
+The reasons are in the case notes.
 
 **Scoring** is deterministic, with no LLM judge. It checks:
 - the outcome, and that an expected document is cited;
@@ -194,7 +201,10 @@ Figures match whole, so `1,000` never matches inside `11,000`.
 | 1 | `df6c17c` | 29/33 (88%) | 12/12 | 17/21 |
 | 2 (after fixes) | `1e59da0`* | 32/33 (97%); 31/33 counting EV-115's off-target pass | 12/12 | 20/21 |
 | 3 (EV-115 fix, the 11 cases it can affect) | `84a27bb` | 11/11 | 3/3 | 8/8 |
-| **4 (full, current code)** | `82c8b63` | **32/33 (97%)** | **12/12** | **20/21** |
+| 4 (full) | `82c8b63` | 32/33 (97%) | 12/12 | 20/21 |
+| **5 (full, 35 cases)** | `b8f227a` | **32/35 as scored; 34/35 re-scored after two check fixes** | **12/12** | **20/23 (22/23)** |
+| 6 (dispute wording fix, 7 cases) | `65dc006` | 6/7 (7/7 re-scored after the number-word fix) | 0/1 (1/1) | 6/6 |
+| 7 (responder-v3, 6 cases, mostly on the fallback model) | `b645876` | 6/6 | 3/3 | 3/3 |
 
 \* Run 2's results file names `c7c5241`, the commit at HEAD when it finished. The agent code was the same as at `1e59da0`, the fix commit. The runner now records the commit when a run starts.
 
@@ -232,12 +242,39 @@ Figures match whole, so `1,000` never matches inside `11,000`.
   - **EV-113:** "I understand you see an unfamiliar card-present transaction" is cited to POL-SVC-005, which doesn't support it. A lexical verifier can't tell.
   - **EV-117:** "may affect limit increases" softens the policy's "may not be increased".
 
+**Run 5: all 35 cases, after the EV-006 and EV-108 fixes** ([D32](docs/DECISIONS.md), [D33](docs/DECISIONS.md), [D34](docs/DECISIONS.md)).
+- **The fixes work.**
+  - EV-006: "…your account is not frozen and your existing limit remains unchanged."
+  - EV-108 and the new EV-123, questions about how disputes work, are answered with no request.
+  - EV-007, EV-122 and EV-113 report a transaction and are still routed to DISPUTES, or told that nothing was logged when the tool failed.
+  - EV-117 no longer softens "may not be increased".
+- **Result: 32/35 as scored.** All three failures were read:
+  - **EV-119:** the known two-question gap.
+  - **EV-101, a check error.** The reply was the late-fee rule fact word for word: "₹500 (balances up to ₹10,000 are charged ₹500; above that, ₹1,000)". The case forbade any "1,000", so it failed the agent's own fact. The case now forbids ₹1,000 *as this customer's fee*, and tests show it still catches the wrong band.
+  - **EV-102, a scorer error.** "2.5 %" was written with a narrow no-break space, which the scorer didn't normalise.
+  - Both checks were fixed in separate commits. **Re-scored on the same saved replies: 34/35.**
+- **Found by reading the replies:**
+  - With both credit timelines stated, "within 10 working days for this type of dispute" read as if the customer's dispute weren't card-present fraud. The fact now says "for disputes other than card-present fraud claims".
+  - The model sometimes writes numbers as words: "three months", "five working days", "sixty days". All were correct, but the verifier only checked digits, so a wrong number in words would have passed. Number words are now checked like digits, the scorer reads them as digits, and the prompt (`responder-v3`) asks for digits.
+
+**Run 6: the dispute cases plus EV-101 and EV-102, after the wording fix.**
+- **Result: 6/7.** The new dispute wording appears, and EV-101 and EV-102 pass.
+- **The fallback chain worked live:** gpt-oss-120b began returning 429s, most likely its daily token limit. gpt-oss-20b wrote EV-113's and EV-122's replies and handled EV-123 entirely, and all three passed.
+- **EV-007** failed on "five working days" and passes when re-scored after the number-word fix.
+
+**Run 7: responder-v3 on the six cases where the fixes or number words showed up.**
+- **Result: 6/6**, with every number in digits.
+- gpt-oss-120b was still rate-limited, so 11 of the 12 calls were answered by the fallback, gpt-oss-20b. The fixes hold on the smaller model too: EV-006 keeps "not frozen and your existing limit is unaffected".
+- **One weaker reply:** 20b's EV-005 says "1.25 times your current limit, which is ₹1,50,000". ₹1,50,000 is the cap, not the current limit, and a lexical verifier can't catch that.
+- **There is no full run on responder-v3 yet,** because the main model's daily limit was reached. Run 5 is the latest full run.
+
 **Cost and speed:**
 - Every call was answered by gpt-oss-120b, with no fallbacks and no regenerations.
 - A turn with two LLM calls took **2.3 s and about 2,200 tokens** at the median. Routing-only turns take about 1 s and about 700 tokens.
 - The whole run used 57,689 tokens.
 - Run 2 was the same: a 2.3 s and 2,233-token median, 57,942 tokens in all. The only regeneration was EV-115's, and every call was again answered by the primary model.
 - Run 4: a 2.25 s and 2,273-token median for two-call turns, 56,766 tokens in all.
+- Run 5 (35 cases): a 2.29 s median, 67,987 tokens in all.
 
 Each run saves every response and full trace to `evals/results/run-<time>.json`, with a summary table in [evals/results/latest.md](evals/results/latest.md).
 
@@ -293,7 +330,7 @@ A blank `PRIMARY_MODEL` or `FALLBACK_MODEL` uses the default.
 
 ### Commands
 
-**Offline tests.** These need no key or network (641 tests):
+**Offline tests.** These need no key or network (682 tests):
 ```bash
 uv run pytest -m "not live"
 ```
@@ -308,7 +345,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run pytest tests/live -m live -v
 ```
 
-**The eval suite.** All 33 cases take about 10–15 minutes because of the token pacing:
+**The eval suite.** All 35 cases take about 17 minutes because of the token pacing:
 ```bash
 uv run python evals/run_evals.py
 ```
