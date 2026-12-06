@@ -31,3 +31,27 @@ class ResponderDraft(BaseModel):
     statements: list[Statement]
     reason_codes: list[ReasonCode]  # codes applied to this customer's decline/reduced offer
     refusal_reason: RefusalReason | None  # set if and only if outcome == "refuse"
+
+
+class ServiceRequestInfo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: str
+    queue: str
+    sla_text: str  # the policy's own wording, e.g. "2 working days"
+
+
+class AgentResponse(BaseModel):
+    """What the API returns for one turn. Built in code from the verified draft."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    customer_id: str  # from the session/request, never from LLM output
+    outcome: Outcome
+    message: str  # the customer-facing reply, with citation markers
+    statements: list[Statement]  # the verified, cited statements the message contains
+    citations: list[str]  # every source id the message relies on (chunk ids)
+    reason_codes: list[ReasonCode]
+    refusal_reason: RefusalReason | None
+    service_request: ServiceRequestInfo | None
+    trace_id: str
