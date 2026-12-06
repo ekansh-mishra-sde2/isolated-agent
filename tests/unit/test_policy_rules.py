@@ -338,3 +338,11 @@ def test_provisional_credit_timeline_depends_on_claim_type(card_present, days):
     assert f"{days} working days" in text_of(terms)
     assert "60 days" in text_of(terms)
     assert citations_of(terms) == {"POL-SVC-005#1"}
+
+
+def test_the_other_claims_timeline_does_not_presume_the_customers_dispute_type():
+    """Run 5: with both timelines stated (EV-108, EV-122), "for this type of dispute" read as
+    if the customer's own dispute were not card-present fraud."""
+    credit, _window = dispute_terms(card_present_fraud=False).facts
+    assert "this type" not in credit.statement
+    assert "other than card-present fraud" in credit.statement

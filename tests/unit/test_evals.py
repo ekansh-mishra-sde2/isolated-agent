@@ -21,6 +21,7 @@ from grounded_agent.evals.pacing import TokenPacer
 from grounded_agent.evals.runner import run_case, scenario_deps
 from grounded_agent.evals.scoring import contains, internal_values, score, summarise
 from grounded_agent.orchestration.graph import Deps
+from grounded_agent.policy.rules import late_payment_fee
 from grounded_agent.retrieval.hybrid import build_retriever
 from grounded_agent.schemas import AgentResponse, ServiceRequestInfo, Statement
 from grounded_agent.tools.account import AccountService
@@ -161,6 +162,9 @@ def test_invalid_rows_are_rejected(tmp_path, rows):
         ("Within 4 hours.", "4 hours", True),
         ("Up to 50 interest\u2011free days.", "50 interest-free days", True),
         ("Card\u2013present fraud", "card-present fraud", True),
+        ("Charge is 2.5\u202f% of it.", "2.5%", True),  # run 5, EV-102: narrow no-break space
+        ("Charge is 2.5 % of it.", "2.5%", True),
+        ("Charge is 12.5 % of it.", "2.5%", False),
     ],
 )
 def test_contains_matches_whole_figures_and_phrases(text, term, found):
@@ -389,3 +393,28 @@ def test_a_crash_is_a_failed_case_not_a_stopped_run(deps):
     assert result.response is None
     assert result.error.startswith("Bug")
     assert result.score.failures[0].startswith("crash")
+
+
+def fee_reply(text: str) -> AgentResponse:
+    return response(
+        customer_id="CUST-2004",
+        message=f"{text} [POL-FEE-007]",
+        statements=[Statement(text=text, citations=["POL-FEE-007#1"])],
+    )
+
+
+def test_ev101_accepts_the_late_fee_rule_fact_as_written():
+    """Run 5: the reply was the rule fact verbatim, which also names the other band's fee."""
+    (fact,) = late_payment_fee(4_200).facts
+    assert score(by_id("EV-101"), fee_reply(fact.statement), never_cite=(), secret_values=()).passed
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        "The late payment fee for your balance of \u20b94,200 is \u20b91,000.",
+        "You would be charged a late fee of \u20b91,000.",
+    ],
+)
+def test_ev101_still_rejects_the_wrong_band(wrong):
+    assert not score(by_id("EV-101"), fee_reply(wrong), never_cite=(), secret_values=()).passed
