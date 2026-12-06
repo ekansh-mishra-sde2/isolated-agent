@@ -276,3 +276,10 @@ Groq part run on 2026-12-06 with `scripts/spike_groq.py`. Raw results: `docs/spi
   - The 8 covered fee and terms questions all answered on the first attempt, so there were no wrongful refusals.
   - Intake labelled EV-115 `general_policy` this time, so its pass didn't exercise the new path.
   - **Live check of the path itself:** with intake forced to `product_terms`, the run 2 label, the real responder refused "Do I get airport lounge access?" (CUST-2004) and "Does my card come with free travel insurance?" (CUST-2000) as `not_covered`. Each was accepted on the first attempt, with no fallback, and routed to GENERAL.
+- **Run 4, all 33 cases on the current code** (`run-20261206T054856Z.json`, commit `82c8b63`): **32/33 (97%)**. That is 12/12 seeded and 20/21 own, every call on gpt-oss-120b, with no fallbacks and no regenerations. It ran at a 2.25 s and 2,273-token median and used 56,766 tokens in all. EV-119 is the only failure (D24).
+  - Every passing reply was read against the policy, and none is off-target.
+  - Weaker replies that the checks don't catch:
+    - EV-006 leaves out the rule fact "your account is not frozen". The verifier doesn't require every fact to be stated.
+    - EV-108 raises a DISPUTES request for an informational question. The dispute intent always raises one.
+    - EV-113 cites POL-SVC-005 for an empathy sentence.
+    - EV-117 says "may affect limit increases" where the policy says "may not be increased".
