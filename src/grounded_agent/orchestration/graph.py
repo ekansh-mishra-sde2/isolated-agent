@@ -154,6 +154,7 @@ def build_graph(deps: Deps):
                 intent=state["intake"].result.intent,
                 use_llm=plan.use_llm,
                 required_outcome=plan.required_outcome,
+                not_covered_allowed=plan.not_covered_allowed,
                 reason_codes=list(plan.reason_codes),
                 facts=len(plan.facts),
                 request_category=plan.request.category if plan.request else None,
@@ -175,6 +176,7 @@ def build_graph(deps: Deps):
                 account=account,
                 required_outcome=plan.required_outcome,
                 reason_codes=plan.reason_codes,
+                not_covered_allowed=plan.not_covered_allowed,
             )
             if account is None:
                 evidence = replace(evidence, suppress_sales=True)  # unknown: assume suppressed

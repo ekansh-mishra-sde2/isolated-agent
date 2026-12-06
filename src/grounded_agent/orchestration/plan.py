@@ -57,6 +57,9 @@ class TurnPlan:
     request: RequestPlan | None  # raise this request whatever the reply says
     show_account_message: bool  # the account could not be used and the reply depends on it
     notes: tuple[str, ...]  # internal, for the trace
+    # The facts are reference information, so the LLM may refuse as not_covered when they
+    # don't answer the question actually asked (D31). Never set for decided outcomes.
+    not_covered_allowed: bool = False
 
 
 # Answered in code: the reply is a routing confirmation, with nothing for the LLM to add.
@@ -194,13 +197,17 @@ def plan_turn(
 
     if account is not None:
         if intent == "annual_fee":
-            return plan(facts=assess_annual_fee_waiver(account).facts, required_outcome="answer")
+            return plan(
+                facts=assess_annual_fee_waiver(account).facts,
+                required_outcome="answer",
+                not_covered_allowed=True,
+            )
         if intent == "late_fee":
             facts = late_payment_fee(account.statement_balance).facts
-            return plan(facts=facts, required_outcome="answer")
+            return plan(facts=facts, required_outcome="answer", not_covered_allowed=True)
         if intent == "product_terms":
             facts = product_terms(account.card_product).facts
-            return plan(facts=facts, required_outcome="answer")
+            return plan(facts=facts, required_outcome="answer", not_covered_allowed=True)
         if intent == "limit_increase":
             decision = assess_limit_increase(account, as_of=as_of)
             limit_request = None

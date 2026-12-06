@@ -24,6 +24,7 @@ class Evidence:
     blocked: Mapping[str, str] = field(default_factory=dict)  # chunk/doc id -> why not citable
     facts: tuple[Fact, ...] = ()  # code-decided, already cited and customer-safe
     required_outcome: Outcome | None = None  # set when rules decided the outcome
+    not_covered_allowed: bool = False  # a not_covered refusal may replace the answer (D31)
     reason_codes: frozenset[str] = frozenset()  # codes the reply must give, no more, no fewer
     suppress_sales: bool = False
     account: Account | None = None  # for leak checks; None when the account tool failed
@@ -68,12 +69,16 @@ def build_evidence(
     account: Account | None = None,
     required_outcome: Outcome | None = None,
     reason_codes: Iterable[str] = (),
+    not_covered_allowed: bool = False,
 ) -> Evidence:
     facts = tuple(facts)
     codes = frozenset(reason_codes)
     unknown = codes - set(REASON_CODES)
     if unknown:
         raise ValueError(f"unknown reason codes: {sorted(unknown)}")
+
+    if not_covered_allowed and required_outcome != "answer":
+        raise ValueError("not_covered_allowed only applies when the required outcome is 'answer'")
 
     blocked = _blocked(corpus, account)
     hidden_docs = [sid for sid in (hidden_sources(account) if account else {}) if "#" not in sid]
@@ -105,6 +110,7 @@ def build_evidence(
         blocked=blocked,
         facts=facts,
         required_outcome=required_outcome,
+        not_covered_allowed=not_covered_allowed,
         reason_codes=codes,
         suppress_sales=sales_suppressed(account, as_of=as_of) if account else False,
         account=account,

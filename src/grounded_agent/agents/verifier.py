@@ -226,8 +226,18 @@ def _check_statement(
 
 def _check_outcome(draft: ResponderDraft, evidence: Evidence) -> Iterable[Violation]:
     required = evidence.required_outcome
-    if required is not None and draft.outcome != required:
-        yield Violation(OUTCOME_MISMATCH, f"outcome must be {required!r}, not {draft.outcome!r}")
+    not_covered = (
+        evidence.not_covered_allowed
+        and draft.outcome == "refuse"
+        and draft.refusal_reason == "not_covered"
+    )
+    if required is not None and draft.outcome != required and not not_covered:
+        allowed = (
+            f"{required!r} (or 'refuse' as not_covered)"
+            if evidence.not_covered_allowed
+            else (repr(required))
+        )
+        yield Violation(OUTCOME_MISMATCH, f"outcome must be {allowed}, not {draft.outcome!r}")
     if (draft.outcome == "refuse") != (draft.refusal_reason is not None):
         yield Violation(
             REFUSAL_REASON_MISMATCH, "refusal_reason must be set if and only if refusing"

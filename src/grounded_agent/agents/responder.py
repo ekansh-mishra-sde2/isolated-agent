@@ -23,6 +23,11 @@ def _feedback_line(violation: Violation) -> str:
 def build_responder_request(evidence: Evidence, feedback: tuple[Violation, ...] = ()) -> LLMRequest:
     prompt = load_prompt("responder")
     required = evidence.required_outcome or "you decide (answer or refuse)"
+    if evidence.not_covered_allowed:
+        required += (
+            ', or refuse with refusal_reason "not_covered" if the facts and sources do not '
+            "answer the question actually asked"
+        )
     codes = ", ".join(sorted(evidence.reason_codes)) or "none"
     facts = "\n".join(
         f"- {fact.statement} [{', '.join(fact.citations)}]" for fact in evidence.facts
