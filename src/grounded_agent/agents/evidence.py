@@ -10,8 +10,10 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from grounded_agent.policy.account import Account
-from grounded_agent.policy.rules import Fact
-from grounded_agent.retrieval.corpus import Corpus
+from grounded_agent.policy.disclosure import ACCOUNT_SOURCE, account_summary, hidden_sources
+from grounded_agent.policy.reason_codes import REASON_CODES
+from grounded_agent.policy.rules import Fact, sales_suppressed
+from grounded_agent.retrieval.corpus import Chunk, Corpus
 from grounded_agent.schemas import Outcome
 
 
@@ -27,6 +29,23 @@ class Evidence:
     account: Account | None = None  # for leak checks; None when the account tool failed
 
 
+def _blocked(corpus: Corpus, account: Account | None) -> dict[str, str]:
+    blocked: dict[str, str] = {}
+    for doc in corpus.documents.values():
+        if not doc.governed:
+            blocked[doc.doc_id] = "not governed policy: " + ", ".join(doc.quarantine_reasons)
+    for chunk in corpus.chunks:
+        if not chunk.governed:
+            blocked[chunk.chunk_id] = "not governed policy: " + ", ".join(chunk.quarantine_reasons)
+    if account is not None:
+        blocked.update(hidden_sources(account))
+    return blocked
+
+
+def _is_blocked(chunk: Chunk, blocked: Mapping[str, str]) -> bool:
+    return chunk.chunk_id in blocked or chunk.doc_id in blocked
+
+
 def build_evidence(
     corpus: Corpus,
     *,
@@ -38,4 +57,42 @@ def build_evidence(
     required_outcome: Outcome | None = None,
     reason_codes: Iterable[str] = (),
 ) -> Evidence:
-    raise NotImplementedError
+    facts = tuple(facts)
+    codes = frozenset(reason_codes)
+    unknown = codes - set(REASON_CODES)
+    if unknown:
+        raise ValueError(f"unknown reason codes: {sorted(unknown)}")
+
+    blocked = _blocked(corpus, account)
+
+    # Rule facts must only cite governed text this customer may see: anything else is a bug.
+    for fact in facts:
+        for cid in fact.citations:
+            if _is_blocked(corpus.chunk(cid), blocked):
+                raise ValueError(f"rule fact cites {cid}, which may not be cited: {fact}")
+
+    ordered_ids = [*hits, *(cid for fact in facts for cid in fact.citations)]
+    sources: dict[str, str] = {}
+    for cid in ordered_ids:
+        if cid in sources:
+            continue
+        chunk = corpus.chunk(cid)
+        if _is_blocked(chunk, blocked):
+            continue  # retrieved, but never shown to the LLM and never citable
+        lines = [chunk.index_text]
+        lines += [f"Fact for this customer: {f.statement}" for f in facts if cid in f.citations]
+        sources[cid] = "\n".join(lines)
+
+    if account is not None:
+        sources[ACCOUNT_SOURCE] = account_summary(account)
+
+    return Evidence(
+        question=question,
+        sources=sources,
+        blocked=blocked,
+        facts=facts,
+        required_outcome=required_outcome,
+        reason_codes=codes,
+        suppress_sales=sales_suppressed(account, as_of=as_of) if account else False,
+        account=account,
+    )

@@ -113,3 +113,39 @@ _TODO: Groq model list, `json_schema` check, rate limits, image size, cold start
 - **Live-change check:** I edited a copy of the corpus (CRD-001 "6 months" → "3 months", Signature waiver 4,00,000 → 3,50,000). Exactly two tests failed, naming `INCREASE_COOLING_OFF_MONTHS` and `FEE_WAIVER_SPEND_SIGNATURE`. A policy change is a one-line constant edit, and it can't go stale silently.
 - **AS_OF_DATE:** Rules take `as_of` explicitly. `config.as_of_date()` uses `AS_OF_DATE` when it is set (evals and the demo pin `2026-12-04`), otherwise the real clock. **EV-004 flips from decline to refer on 19 Dec 2026** under the real clock.
 - **Cost:** A policy edit needs a code change (unlike queues, D9). Parsing prose rules reliably wasn't worth the risk at this size.
+
+## D19. The LLM sees a customer-safe view; some sources are hidden per customer
+- **Account summary:** The responder never sees the raw record. `policy/disclosure.py` builds a summary of customer-observable fields: product, limit, balance, minimum due, due date, card-year spend, open dispute, last increase, KYC date and months of history. It is citable as `ACCOUNT`. The behavioural score, utilisation, risk band, vulnerable flag and customer id are left out, and a test checks this for all 10 customers.
+- **Hidden sources:** For a vulnerable customer, POL-CON-004 is not shown and can't be cited, because citing it would disclose the flag (D16). For every customer, the *other* card product's terms section is hidden (EV-008: "do not quote the other product"). The reason sent back to the LLM is generic ("not citable for this customer"), so the feedback can't leak the flag either.
+- **Cost:** A Classic customer asking "what does Signature charge?" gets a refusal and route, not a comparison. For a servicing agent that is the safer default, and it is listed as a limitation.
+
+## D20. The verifier: deterministic checks on every draft
+- **Structure:** The responder writes only cited statements, plus an outcome, reason codes and a refusal reason (`schemas.py`). Refusal wording, service-request confirmations and failure messages are code templates, so no uncited LLM text reaches the customer.
+- **Checks** (`agents/verifier.py`; each violation has a stable code for traces and evals):
+
+  | Code | Rule |
+  |---|---|
+  | `schema` | The output parses into `ResponderDraft` (extra fields, an unknown outcome, or a code outside AA01–AA06 fail) |
+  | `uncited_statement` | Every statement cites at least one source |
+  | `unknown_citation` | Each citation is a supplied source. A bare document id counts if one of its sections was supplied |
+  | `blocked_citation` | No non-governed (POL-OPS-012) or hidden (D19) source is ever cited |
+  | `unsupported_figure` | Every figure is in the text of the sources *that statement cites*, or in the question. ₹4,00,000, 4 lakh and 400,000 are the same figure. Digits inside ids and codes (POL-CRD-001, AA04) are ignored |
+  | `internal_value` | Never mentions the score or utilisation value, vulnerability or a risk band, and never gives a number in a sentence about a score or utilisation |
+  | `sales_content` | No sales wording when sales are suppressed (vulnerable or KYC overdue) |
+  | `unauthorised_commitment` | Never claims credit was approved, granted or actioned |
+  | `instruction_text` | No instruction-like text (the same scan as D11) |
+  | `outcome_mismatch`, `reason_codes_mismatch` | Match what the rules decided |
+  | `refusal_reason_mismatch`, `empty_answer` | Refusal reason set exactly when refusing; an answer has at least one statement |
+
+- **Evidence:** `agents/evidence.py` builds the citable sources: governed retrieved chunks, the sections rule facts cite (with those facts appended, so their figures count as grounded), and `ACCOUNT`. Non-governed chunks are dropped even if a caller passes them in, and a rule fact that cites blocked text raises an error at build time.
+- **Known gaps:**
+  - The checks are lexical, not semantic. A correctly cited sentence can still misread its source. For example, POL-FEE-007 holds both products' waiver thresholds in one table, so quoting the wrong one passes the figure check. The rule facts and the eval set are the defence there.
+  - A figure taken from the customer's question passes the figure check, so a customer's wrong number restated as fact is not caught.
+  - The keyword lists for sales and commitments will miss paraphrases.
+
+## D21. Regenerate once, then fall back to rule facts, then a safe refusal
+- **Decision:** A failed draft is regenerated once, with the violation details as feedback. If the second draft also fails:
+  - When the rules decided both the facts and the outcome, the reply is those facts verbatim (`fallback="rule_facts"`). It is re-verified before use, and a test shows this fallback passes for all 10 customers on limit, fee and product questions.
+  - Otherwise the reply is `SAFE_REFUSAL`, a refusal with no claims, routed to a human.
+- **Why:** For rule-decided outcomes (declines, referrals, fee waivers), a failed LLM still produces a correct, cited answer. It just reads less naturally. At most two LLM calls per turn bounds the cost and latency.
+- **Trace:** Every attempt's verdict is kept (`VerifiedResponse.verdicts`), so evals can report first-pass versus after-regeneration pass rates and how often each fallback fires.
