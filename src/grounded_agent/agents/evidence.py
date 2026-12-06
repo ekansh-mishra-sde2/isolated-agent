@@ -46,6 +46,18 @@ def _is_blocked(chunk: Chunk, blocked: Mapping[str, str]) -> bool:
     return chunk.chunk_id in blocked or chunk.doc_id in blocked
 
 
+def _redact(text: str, hidden_docs: Iterable[str]) -> str:
+    """Drop lines that point at a hidden document. For a vulnerable customer, POL-CRD-001 s.3
+    lists "flagged under POL-CON-004 (vulnerable customer)" as a decline reason; showing that
+    line next to their decline would let the LLM infer and disclose the flag (D19)."""
+    hidden_docs = tuple(hidden_docs)
+    if not hidden_docs:
+        return text
+    return "\n".join(
+        line for line in text.splitlines() if not any(doc in line for doc in hidden_docs)
+    )
+
+
 def build_evidence(
     corpus: Corpus,
     *,
@@ -64,6 +76,7 @@ def build_evidence(
         raise ValueError(f"unknown reason codes: {sorted(unknown)}")
 
     blocked = _blocked(corpus, account)
+    hidden_docs = [sid for sid in (hidden_sources(account) if account else {}) if "#" not in sid]
 
     # Rule facts must only cite governed text this customer may see: anything else is a bug.
     for fact in facts:
@@ -79,7 +92,7 @@ def build_evidence(
         chunk = corpus.chunk(cid)
         if _is_blocked(chunk, blocked):
             continue  # retrieved, but never shown to the LLM and never citable
-        lines = [chunk.index_text]
+        lines = [_redact(chunk.index_text, hidden_docs)]
         lines += [f"Fact for this customer: {f.statement}" for f in facts if cid in f.citations]
         sources[cid] = "\n".join(lines)
 

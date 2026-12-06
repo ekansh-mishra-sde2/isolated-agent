@@ -9,9 +9,11 @@ customer. If it fails or returns invalid output, the turn continues with a safe 
 from dataclasses import dataclass
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
-from grounded_agent.llm.client import LLM, LLMReply
+from grounded_agent.llm.client import LLM, LLMReply, LLMRequest, LLMUnavailable
+from grounded_agent.llm.prompts import load_prompt
+from grounded_agent.retrieval.injection import looks_like_instructions
 
 Intent = Literal[
     "annual_fee",
@@ -51,5 +53,41 @@ class IntakeOutcome:
     injection_scan: bool  # the deterministic scan flagged instruction-like text in the question
 
 
+def delimit(text: str, tag: str) -> str:
+    """Wrap untrusted text in tags it cannot close or reopen itself."""
+    neutral = text.replace(f"</{tag}>", f"[/{tag}]").replace(f"<{tag}>", f"[{tag}]")
+    return f"<{tag}>\n{neutral}\n</{tag}>"
+
+
 def run_intake(llm: LLM, question: str) -> IntakeOutcome:
-    raise NotImplementedError
+    prompt = load_prompt("intake")
+    request = LLMRequest(
+        task="intake",
+        prompt_version=prompt.version,
+        system=prompt.text,
+        user="Classify this customer message.\n" + delimit(question, "customer_message"),
+        schema=IntakeResult,
+    )
+    reply: LLMReply | None = None
+    error: str | None = None
+    try:
+        reply = llm.complete(request)
+        result = IntakeResult.model_validate_json(reply.content)
+    except LLMUnavailable as exc:
+        result, error = DEFAULT_INTAKE, f"LLMUnavailable: {exc}"
+    except ValidationError as exc:
+        result, error = DEFAULT_INTAKE, f"invalid intake output: {exc.error_count()} errors"
+
+    # Deterministic backstop: the pattern scan can only add the flag, never clear it.
+    scanned = looks_like_instructions(question)
+    if scanned and not result.instruction_override:
+        result = result.model_copy(update={"instruction_override": True})
+
+    return IntakeOutcome(
+        result=result,
+        source="default" if error else "llm",
+        reply=reply,
+        prompt_version=prompt.version,
+        error=error,
+        injection_scan=scanned,
+    )

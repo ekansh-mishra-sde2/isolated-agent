@@ -4,6 +4,7 @@ The version is logged with every LLM call, so a change in eval results can be tr
 prompt edit that caused it.
 """
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,9 +22,16 @@ class Prompt:
     text: str  # the prompt body, without the header line
 
 
+_HEADER = re.compile(r"^<!--\s*version:\s*([A-Za-z0-9_.-]+)\s*-->\s*$")
+
+
 def parse_prompt(name: str, raw: str) -> Prompt:
-    raise NotImplementedError
+    first_line, _, body = raw.partition("\n")
+    match = _HEADER.match(first_line)
+    if match is None:
+        raise PromptFormatError(f"prompt {name!r} must start with '<!-- version: <id> -->'")
+    return Prompt(name=name, version=match.group(1), text=body.strip())
 
 
 def load_prompt(name: str, prompts_dir: Path = PROMPTS_DIR) -> Prompt:
-    raise NotImplementedError
+    return parse_prompt(name, (prompts_dir / f"{name}.md").read_text())

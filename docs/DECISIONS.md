@@ -165,3 +165,35 @@ _TODO: Groq model list, `json_schema` check, rate limits, image size, cold start
 - **Never retried:** The tool has no idempotency key, so a timeout after the request was created could produce a duplicate if retried. A failure gives `status="failed"` and a designed message telling the customer nothing was logged. A malformed result (no `SR-` id, a non-integer SLA, or a different queue from the one asked for) also counts as a failure.
 - **Summary:** Built by the orchestrator, not the LLM. Whitespace is collapsed and the text is capped at 500 characters. The customer id is passed through unchanged from the session.
 - **Customer message:** It quotes the policy's own SLA wording ("2 working days"), not the 48-hour conversion (D8), and is cited to POL-SVC-006#1.
+
+## D24. Intake labels; the planner decides in code
+- **Intake (LLM):** One structured call returns only `intent` (11 values), `instruction_override` and, for disputes, `card_present_fraud`. The question is wrapped in `<customer_message>` tags it cannot close or reopen itself. The schema has no customer field, so the customer always comes from the session. Invalid output, or an LLM that is down, gives the default `general_policy` rather than an error. The pattern scan (D11) runs on the question too and can only *set* the override flag, never clear it.
+- **Planner (`orchestration/plan.py`, pure code):** These rules apply in order:
+  1. If the message tries to override instructions, the reply is a fixed refusal: no LLM and no request (EV-012).
+  2. If the customer is unknown, the reply is the designed message with no request.
+  3. If the intent needs the account (annual fee, late fee, limit, product terms) and the account couldn't be read, the reply is the designed message plus a request to the intent's queue or GENERAL. No LLM, no guessing.
+  4. If the customer asks for internal scores, the reply is a fixed refusal plus the six approved reason codes, cited to POL-GOV-009 (EV-011).
+  5. Card block, statements, standing instructions and complaints are routing-only: a request and a confirmation, with no LLM.
+  6. Disputes get the rule facts (both timelines if the fraud type is unclear) and a DISPUTES request (EV-007).
+  7. Fee, terms and limit questions get the rule facts, the required outcome and the reason codes. Limit requests that need a human (a referral, or a decline with no code) also get a CREDIT_OPS request.
+  8. Everything else goes to the LLM, which answers from governed text or refuses.
+- **Routing by the policy's label:** Intents map to the *intent label* in POL-SVC-006 ("Transaction dispute"), and the queue is looked up from the parsed policy. If the panel renames a queue live (CARDS_URGENT → CARDS), routing still works. A brand-new category falls to GENERAL until an intent is added for it.
+- **Known gaps:**
+  - There is one intent per turn, so a multi-part question is answered for its main intent only.
+  - For an unclear dispute type, the rule-facts fallback says "for this type of dispute" for the 10-day timeline (the policy's wording is "all other categories"). This appears only when the LLM output is unusable.
+
+## D25. The responder sees only the evidence
+- **Request contents:** The request is built only from `Evidence`: the delimited question, the required outcome ("you decide (answer or refuse)" when none was decided), the reason codes to give, the rule facts, and every citable source under its id. On a retry, the verifier's violations are added, numbered by statement.
+- **Redaction:** For a vulnerable customer, lines that point at a hidden document are removed from the source text. POL-CRD-001 s.3 lists "flagged under POL-CON-004 (vulnerable customer)" as a decline reason, and showing that line beside their decline would let the LLM infer the flag and say it. A test checks that the responder request contains no score values, no blocked text and no other product's rate for any of the 10 customers, and no mention of vulnerability for the vulnerable one.
+- **Prompts:** These are versioned files (`intake-v1`, `responder-v1`) holding no business rules or thresholds (a test checks this). The version is logged with every LLM call.
+
+## D26. The customer reply is assembled in code
+- **Assembly:** In order: the account-failure message (if the reply depended on the account), the refusal template (if refusing), each verified statement followed by its document ids ("your account" for `ACCOUNT`), a reason-code line cited to POL-GOV-009, and the service-request confirmation cited to POL-SVC-006. The only LLM-written text a customer sees is statements that passed the verifier.
+- **`citations`** lists every chunk id the message relies on, in order, without duplicates.
+
+## D27. One LangGraph StateGraph per turn, with a trace span per node
+- **Shape:** `intake → account → retrieve → plan → respond → [act] → compose`. A conditional edge sends the turn to `act` only when a request is needed: one the plan requires, an unanswered question (refusal "not_covered" or the safe refusal), or a reply that says a request was raised. The `ActionAgent` is created inside `act`, so there is one request per turn at most.
+- **LLM down:** If the responder raises `LLMUnavailable`, the reply falls back to the rule facts when they verify, otherwise to the safe refusal, which routes to GENERAL. With every LLM call failing, the customer still gets an honest reply and a human follow-up (tested).
+- **Unreadable account:** When the account can't be read, sales are treated as suppressed and no `ACCOUNT` source exists.
+- **Trace:** Each node records a span with latency, status and attributes: intent and flags; account status, attempts and errors; retrieved and quarantined ids with top scores; plan decisions and internal notes; the respond fallback, attempts and violation codes per attempt; the request outcome. Every LLM call records its model, prompt version, tokens and latency. The trace holds ids, counts and codes only, and a test checks it holds no score or utilisation values.
+- **Tests:** All 12 seeded cases and the failure paths run through the real graph with a scripted LLM (`tests/unit/test_graph.py`). One of them uses the real hybrid retriever.
