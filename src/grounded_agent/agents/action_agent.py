@@ -12,6 +12,9 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
+from pydantic import BaseModel, Field, ValidationError
+
+from grounded_agent.tools.errors import ToolError
 from grounded_agent.tools.queues import Queue
 from grounded_agent.tools.service_request import raise_service_request
 
@@ -38,7 +41,27 @@ class ServiceRequestOutcome:
 
     @property
     def customer_message(self) -> str:
-        raise NotImplementedError
+        if self.status != "raised":
+            return REQUEST_FAILED_MESSAGE
+        return (
+            f"I've raised service request {self.request_id}, routed to our {self.queue} "
+            f"queue. Our routing policy says it will be picked up within {self.sla_text}."
+        )
+
+
+class _ToolResult(BaseModel):
+    """The contract's return shape: {"request_id": "SR-…", "queue": "…", "sla_hours": int}."""
+
+    request_id: str = Field(pattern=r"^SR-[A-Z0-9-]+$")
+    queue: str
+    sla_hours: int
+
+
+def _normalise_summary(summary: str) -> str:
+    text = " ".join(summary.split())
+    if len(text) > MAX_SUMMARY_CHARS:
+        text = text[: MAX_SUMMARY_CHARS - 1].rstrip() + "…"
+    return text
 
 
 class ActionAgent:
@@ -48,13 +71,53 @@ class ActionAgent:
         *,
         raise_tool: Callable[[str, str, str], dict] = raise_service_request,
     ) -> None:
-        raise NotImplementedError
+        self._queues = dict(queues)
+        fallbacks = [queue for queue in self._queues.values() if queue.is_fallback]
+        if len(fallbacks) != 1:
+            raise ValueError("the routing policy must define exactly one fallback queue")
+        self._fallback = fallbacks[0]
+        self._raise_tool = raise_tool
+        self._outcome: ServiceRequestOutcome | None = None
 
     @property
     def outcome(self) -> ServiceRequestOutcome | None:
-        raise NotImplementedError
+        return self._outcome
 
     def raise_request(
         self, customer_id: str, category: str | None, summary: str
     ) -> ServiceRequestOutcome:
-        raise NotImplementedError
+        if self._outcome is not None:
+            return self._outcome  # at most one request per turn, whatever happened first
+
+        named = self._queues.get(category) if category else None
+        queue = named or self._fallback
+
+        def finish(**fields) -> ServiceRequestOutcome:
+            base = {
+                "queue": queue.name,
+                "requested_category": category,
+                "fell_back": named is None,
+                "sla_text": queue.sla_text,
+            }
+            self._outcome = ServiceRequestOutcome(**base, **fields)
+            return self._outcome
+
+        def failed(error: str) -> ServiceRequestOutcome:
+            return finish(status="failed", request_id=None, sla_hours=None, error=error)
+
+        try:
+            raw = self._raise_tool(customer_id, queue.name, _normalise_summary(summary))
+        except ToolError as exc:  # never retried: there is no idempotency key
+            return failed(f"{type(exc).__name__}: {exc}")
+        try:
+            result = _ToolResult.model_validate(raw)
+        except ValidationError as exc:
+            return failed(f"malformed tool result: {exc.error_count()} validation errors")
+        if result.queue != queue.name:
+            return failed(f"tool returned queue {result.queue!r} for {queue.name!r}")
+        return finish(
+            status="raised",
+            request_id=result.request_id,
+            sla_hours=result.sla_hours,
+            error=None,
+        )

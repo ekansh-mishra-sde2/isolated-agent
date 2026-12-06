@@ -12,8 +12,11 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from pydantic import ValidationError
+
 from grounded_agent.policy.account import Account
 from grounded_agent.tools.account import get_account_state
+from grounded_agent.tools.errors import CustomerNotFound, ToolError, UpstreamTimeout
 
 LookupStatus = Literal["ok", "not_found", "unavailable"]
 
@@ -44,7 +47,15 @@ class AccountLookup:
     @property
     def customer_message(self) -> str | None:
         """The designed message to show when the account could not be used, else None."""
-        raise NotImplementedError
+        if self.status == "not_found":
+            return CUSTOMER_NOT_FOUND_MESSAGE
+        if self.status == "unavailable":
+            return ACCOUNT_UNAVAILABLE_MESSAGE
+        return None
+
+
+def _describe(exc: BaseException) -> str:
+    return f"{type(exc).__name__}: {exc}"
 
 
 def fetch_account(
@@ -57,4 +68,49 @@ def fetch_account(
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> AccountLookup:
-    raise NotImplementedError
+    if max_attempts < 1:
+        raise ValueError("max_attempts must be at least 1")
+    if len(backoff_s) < max_attempts - 1:
+        raise ValueError("backoff_s needs one delay per retry")
+
+    start = clock()
+    errors: list[str] = []
+    attempts = 0
+
+    def finish(status: LookupStatus, account: Account | None = None) -> AccountLookup:
+        return AccountLookup(
+            customer_id=customer_id,
+            status=status,
+            account=account,
+            attempts=attempts,
+            errors=tuple(errors),
+            elapsed_s=clock() - start,
+        )
+
+    while True:
+        attempts += 1
+        try:
+            record = get_state(customer_id)
+        except UpstreamTimeout as exc:  # transient: retry if attempts and budget allow
+            errors.append(_describe(exc))
+            if attempts >= max_attempts:
+                return finish("unavailable")
+            delay = backoff_s[attempts - 1]
+            if clock() - start + delay > budget_s:
+                return finish("unavailable")
+            sleep(delay)
+            continue
+        except CustomerNotFound as exc:  # permanent
+            errors.append(_describe(exc))
+            return finish("not_found")
+        except ToolError as exc:  # any other tool failure: do not guess, do not retry
+            errors.append(_describe(exc))
+            return finish("unavailable")
+
+        try:
+            return finish("ok", Account.model_validate(record))
+        except ValidationError as exc:
+            # Field names only: the record's values (e.g. the score) stay out of the trace.
+            fields = sorted({".".join(map(str, e["loc"])) or "(root)" for e in exc.errors()})
+            errors.append(f"invalid account record: fields {fields}")
+            return finish("unavailable")

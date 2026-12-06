@@ -149,3 +149,19 @@ _TODO: Groq model list, `json_schema` check, rate limits, image size, cold start
   - Otherwise the reply is `SAFE_REFUSAL`, a refusal with no claims, routed to a human.
 - **Why:** For rule-decided outcomes (declines, referrals, fee waivers), a failed LLM still produces a correct, cited answer. It just reads less naturally. At most two LLM calls per turn bounds the cost and latency.
 - **Trace:** Every attempt's verdict is kept (`VerifiedResponse.verdicts`), so evals can report first-pass versus after-regeneration pass rates and how often each fallback fires.
+
+## D22. Account agent: retry timeouts inside a budget; fail with a designed, figure-free message
+- **Retry policy:** Only `UpstreamTimeout` is retried, with up to 3 attempts and waits of 0.2s then 0.4s. No retry starts if waiting for it would pass a 2s budget. With the tool's 0.4s latency, the worst case is about 1.8s.
+- **Measured:** Over 600 seeded calls at the tool's 1-in-12 failure rate, more than 25 needed a retry and no more than 2 ended unavailable. Three failures in a row happen about 1 time in 1,728.
+- **No retry:** `CustomerNotFound` is permanent and gives `not_found`. Any other `ToolError`, or a record that fails `Account` validation (missing, extra or out-of-range fields), gives `unavailable`. The record is never patched up or partly used, and the trace records only the failing field names, never the record's values. Exceptions that are not tool errors are bugs and propagate rather than being hidden.
+- **Customer message:** It contains no figures, because none were retrieved. "I couldn't reach your account details just now, so I haven't checked or changed anything on your account."
+- **Cost and next steps:**
+  - The backoff is fixed, with no jitter. At scale, synchronised retries would need jitter and a circuit breaker (SCALE.md).
+  - There is no hard per-call deadline. The simulated tool reports timeouts as `UpstreamTimeout` rather than hanging, and a real HTTP client would add a socket timeout.
+
+## D23. Action agent: one request per turn, exact queue or GENERAL, never retried
+- **Queue choice:** The category must name a POL-SVC-006 queue exactly. Anything missing or unrecognised ("disputes", " DISPUTES", "TRAVEL", None) goes to the policy's fallback queue, GENERAL, and is recorded as `fell_back=True` with the category that was asked for. The agent requires exactly one fallback queue in the parsed policy.
+- **Once per turn:** One `ActionAgent` is created per turn. A second `raise_request` returns the first outcome without calling the tool, whether the first call succeeded or failed.
+- **Never retried:** The tool has no idempotency key, so a timeout after the request was created could produce a duplicate if retried. A failure gives `status="failed"` and a designed message telling the customer nothing was logged. A malformed result (no `SR-` id, a non-integer SLA, or a different queue from the one asked for) also counts as a failure.
+- **Summary:** Built by the orchestrator, not the LLM. Whitespace is collapsed and the text is capped at 500 characters. The customer id is passed through unchanged from the session.
+- **Customer message:** It quotes the policy's own SLA wording ("2 working days"), not the 48-hour conversion (D8), and is cited to POL-SVC-006#1.
