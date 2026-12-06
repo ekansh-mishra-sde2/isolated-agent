@@ -94,3 +94,25 @@ def test_the_scan_also_applies_when_the_llm_is_down():
 
 def test_an_ordinary_question_is_not_flagged():
     assert run_intake(FakeLLM(intake=[DISPUTE]), QUESTION).injection_scan is False
+
+
+# --- asking how disputes work vs reporting a transaction (D33) -------------------------
+
+
+def test_every_intake_field_is_explained_in_the_prompt():
+    text = load_prompt("intake").text
+    for field in IntakeResult.model_fields:
+        assert field in text, field
+
+
+def test_whether_a_transaction_is_reported_defaults_to_unclear():
+    """Unclear keeps the safe behaviour: a dispute request is still raised."""
+    assert IntakeResult(**DISPUTE).reports_transaction is None
+    assert DEFAULT_INTAKE.reports_transaction is None
+
+
+def test_a_question_about_how_disputes_work_is_labelled_as_not_reporting_one():
+    label = {**DISPUTE, "card_present_fraud": None, "reports_transaction": False}
+    outcome = run_intake(FakeLLM(intake=[label]), "How long do I have to dispute a transaction?")
+    assert outcome.source == "llm"
+    assert outcome.result.reports_transaction is False

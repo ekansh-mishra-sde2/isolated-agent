@@ -37,12 +37,17 @@ NODES = ["intake", "account", "retrieve", "plan", "respond", "compose"]
 NODES_WITH_ACT = ["intake", "account", "retrieve", "plan", "respond", "act", "compose"]
 
 
-def intake(intent: str, override: bool = False, card_present_fraud=None) -> dict:
-    return {
+def intake(
+    intent: str, override: bool = False, card_present_fraud=None, reports_transaction=None
+) -> dict:
+    reply = {
         "intent": intent,
         "instruction_override": override,
         "card_present_fraud": card_present_fraud,
     }
+    if reports_transaction is not None:
+        reply["reports_transaction"] = reports_transaction
+    return reply
 
 
 def draft(*statements, outcome="answer", reason_codes=(), refusal_reason=None) -> dict:
@@ -577,3 +582,51 @@ def test_ev115_a_terms_question_the_terms_do_not_answer_is_refused_and_routed(ru
     assert len(turn.llm.calls("responder")) == 1  # accepted first time, not regenerated
     assert turn.span("respond")["fallback"] == "none"
     assert response.service_request.queue == "GENERAL"
+
+
+def test_ev006_a_reply_that_keeps_dropping_not_frozen_falls_back_to_the_rule_facts(run):
+    """D32: the reassurance in the KYC fact cannot be dropped."""
+    dropped = draft(
+        ("Your limit cannot be increased until your KYC is updated.", ["POL-KYC-008#1"]),
+        outcome="decline_with_reason",
+        reason_codes=["AA06"],
+    )
+    turn = run(
+        "CUST-2008",
+        "Please raise my limit, my salary went up.",
+        intake_reply=intake("limit_increase"),
+        responder=[dropped, dropped],
+        hits=["POL-KYC-008#1"],
+    )
+    assert len(turn.llm.calls("responder")) == 2  # regenerated once with the feedback
+    assert turn.span("respond")["fallback"] == "rule_facts"
+    assert "not frozen" in turn.response.message
+    assert turn.response.reason_codes == ["AA06"]
+
+
+def test_ev108_a_question_about_the_dispute_window_is_answered_without_a_request(run):
+    """D33: asking how disputes work is not reporting a transaction."""
+    turn = run(
+        "CUST-2009",
+        "How long do I have to dispute a transaction on my statement?",
+        intake_reply=intake("dispute", reports_transaction=False),
+        responder=[
+            draft(
+                (
+                    "You can raise a dispute within 60 days of the statement on which the "
+                    "transaction appears.",
+                    ["POL-SVC-005#1"],
+                )
+            )
+        ],
+        hits=["POL-SVC-005#1", "POL-SVC-006#1"],
+    )
+    assert turn.span("intake")["intent"] == "dispute"
+    assert turn.span("intake")["reports_transaction"] is False
+    assert turn.span("plan")["raises_request"] is False
+    response = turn.response
+    assert response.outcome == "answer"
+    assert response.service_request is None
+    assert "60 days" in response.message
+    assert "SR-" not in response.message
+    assert turn.spans == NODES

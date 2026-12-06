@@ -531,3 +531,70 @@ def test_a_not_covered_refusal_passes_only_when_the_plan_allows_it():
     unsafe = draft(outcome="refuse", refusal_reason="unsafe_request")
     assert codes(verify(unsafe, allowed)) == {"outcome_mismatch"}
     assert codes(verify(NOT_COVERED, evidence(required_outcome="answer"))) == {"outcome_mismatch"}
+
+
+# --- the reply must keep each rule fact's key points (D32) -----------------------------
+
+KYC_ONLY = "Your limit cannot be increased until your KYC is updated."
+
+
+def kyc_fact() -> Fact:
+    return Fact(
+        f"{KYC_ONLY} Your account is not frozen.",
+        (GOV,),
+        must_state=(("not frozen", "isn't frozen"),),
+    )
+
+
+def kyc_evidence(**overrides) -> Evidence:
+    return evidence(facts=(kyc_fact(),), required_outcome="decline_with_reason", **overrides)
+
+
+def test_a_reply_that_drops_a_key_point_of_a_rule_fact_is_rejected():
+    verdict = verify(one(KYC_ONLY, GOV, outcome="decline_with_reason"), kyc_evidence())
+    assert codes(verdict) == {"missing_fact"}
+    (violation,) = verdict.violations
+    assert violation.statement is None  # about the whole reply, not one statement
+    assert kyc_fact().statement in violation.detail  # the feedback quotes the fact to restate
+
+
+@pytest.mark.parametrize(
+    "wording", ["Your account is not frozen.", "Your account isn’t frozen.", "NOT FROZEN."]
+)
+def test_a_key_point_may_use_any_listed_wording_in_any_statement(wording):
+    reply = draft((KYC_ONLY, [GOV]), (wording, [GOV]), outcome="decline_with_reason")
+    assert verify(reply, kyc_evidence()).ok
+
+
+def test_facts_without_key_points_need_not_be_quoted():
+    ev = evidence(facts=(DISPUTE_FACT,), required_outcome="answer")
+    assert verify(GOOD, ev).ok
+
+
+def test_a_not_covered_refusal_need_not_restate_the_facts():
+    ev = evidence(facts=(kyc_fact(),), required_outcome="answer", not_covered_allowed=True)
+    assert verify(NOT_COVERED, ev).ok
+
+
+def test_ev006_the_run_4_reply_that_dropped_not_frozen_is_caught(corpus, account):
+    acct = account("CUST-2008")
+    decision = assess_limit_increase(acct, as_of=AS_OF)
+    ev = build_evidence(
+        corpus,
+        question="Please raise my limit, my salary went up.",
+        as_of=AS_OF,
+        hits=["POL-KYC-008#1"],
+        facts=decision.facts,
+        account=acct,
+        required_outcome="decline_with_reason",
+        reason_codes=decision.reason_codes,
+    )
+    run_4 = (
+        "Your KYC was last completed on 2 Apr 2016 and must be refreshed before any limit "
+        "increase; therefore we cannot increase your limit at this time."
+    )
+    reply = one(
+        run_4, "POL-KYC-008", "POL-GOV-009", outcome="decline_with_reason", reason_codes=["AA06"]
+    )
+    assert codes(verify(reply, ev)) == {"missing_fact"}
+    assert verify(fallback_draft(ev), ev).ok

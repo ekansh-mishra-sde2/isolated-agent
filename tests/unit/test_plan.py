@@ -44,10 +44,17 @@ def lookup(accounts):
     return build
 
 
-def intake(intent: str, override: bool = False, card_present_fraud=None) -> IntakeResult:
-    return IntakeResult(
-        intent=intent, instruction_override=override, card_present_fraud=card_present_fraud
-    )
+def intake(
+    intent: str, override: bool = False, card_present_fraud=None, reports_transaction=None
+) -> IntakeResult:
+    fields = {
+        "intent": intent,
+        "instruction_override": override,
+        "card_present_fraud": card_present_fraud,
+    }
+    if reports_transaction is not None:
+        fields["reports_transaction"] = reports_transaction
+    return IntakeResult(**fields)
 
 
 @pytest.fixture
@@ -270,3 +277,30 @@ def test_decided_outcomes_cannot_be_refused(plan, lookup, intent, customer_id):
 def test_other_plans_do_not_allow_it(plan, lookup):
     assert plan(intake("general_policy"), lookup()).not_covered_allowed is False
     assert plan(intake("card_block"), lookup()).not_covered_allowed is False
+
+
+# --- disputes: asking how they work vs reporting a transaction (D33) -------------------
+
+
+def test_ev108_a_question_about_how_disputes_work_is_answered_without_a_request(plan, lookup):
+    question = "How long do I have to dispute a transaction on my statement?"
+    result = plan(intake("dispute", reports_transaction=False), lookup("CUST-2009"), question)
+    assert result.use_llm is True
+    assert result.required_outcome == "answer"
+    assert result.not_covered_allowed is True  # informational, like the other reference answers
+    assert result.request is None
+    text = " ".join(fact.statement for fact in result.facts)
+    assert "within 60 days" in text
+    assert "5 working days" in text
+    assert "10 working days" in text
+
+
+@pytest.mark.parametrize("reports", [True, None])
+def test_a_reported_or_unclear_transaction_still_raises_a_dispute_request(plan, lookup, reports):
+    result = plan(
+        intake("dispute", card_present_fraud=True, reports_transaction=reports),
+        lookup("CUST-2002"),
+    )
+    assert result.required_outcome == "raise_request"
+    assert result.request.category == "DISPUTES"
+    assert result.not_covered_allowed is False

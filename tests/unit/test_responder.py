@@ -145,3 +145,9 @@ def test_the_request_offers_not_covered_when_the_plan_allows_it(corpus):
     line = next(line for line in user.splitlines() if line.startswith("Required outcome:"))
     assert line.startswith("Required outcome: answer, or refuse")
     assert "not_covered" in line
+
+
+def test_the_request_asks_for_every_rule_fact_in_full(fee_evidence):
+    """EV-006: restating facts loosely let the reply drop "not frozen" (D32)."""
+    user = build_responder_request(fee_evidence).user
+    assert "restate every one in full" in user

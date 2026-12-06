@@ -127,6 +127,31 @@ def test_ev006_overdue_re_kyc_is_declined_with_aa06(account):
     assert "POL-KYC-008#1" in citations_of(decision)
 
 
+def test_ev006_the_kyc_fact_says_which_points_the_reply_must_keep(account):
+    """Run 4: the reply dropped "not frozen". The fact now lists its key points (D32)."""
+    (fact,) = assess_limit_increase(account("CUST-2008"), as_of=AS_OF).facts
+    assert any("not frozen" in group for group in fact.must_state)
+    assert any("unaffected" in group for group in fact.must_state)
+
+
+@pytest.mark.parametrize("customer_id", [f"CUST-{n}" for n in range(2000, 2010)])
+def test_every_fact_contains_its_own_key_points(account, customer_id):
+    """The rule-facts fallback restates facts verbatim, so it must always keep the key points."""
+    acct = account(customer_id)
+    facts = [
+        *assess_limit_increase(acct, as_of=AS_OF).facts,
+        *assess_annual_fee_waiver(acct).facts,
+        *product_terms(acct.card_product).facts,
+        *late_payment_fee(acct.statement_balance).facts,
+        *dispute_terms(card_present_fraud=True).facts,
+        *dispute_terms(card_present_fraud=False).facts,
+    ]
+    for fact in facts:
+        for group in fact.must_state:
+            assert group, fact.statement
+            assert any(phrase in fact.statement.lower() for phrase in group), (group, fact)
+
+
 def test_several_mandatory_declines_give_every_disclosable_reason(account):
     decision = assess_limit_increase(
         account("CUST-2009", open_dispute=True, vulnerable_flag=True), as_of=AS_OF
