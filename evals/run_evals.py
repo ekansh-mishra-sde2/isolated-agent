@@ -4,8 +4,8 @@
     uv run python evals/run_evals.py --cases EV-001,EV-112
     uv run python evals/run_evals.py --min-pass-rate 0.8   # CI gate: exit 1 below it
 
-Writes evals/results/run-<UTC time>.json (every response and trace) and
-evals/results/latest.md (the summary table). Paces itself under the tokens-per-minute
+Writes evals/results/run-<UTC time>.json (every response and trace) and, for a full run
+only, evals/results/latest.md (the summary table). Paces itself under the tokens-per-minute
 limit measured in the spike (D6). Never prints the API key.
 """
 
@@ -189,7 +189,8 @@ def main() -> int:
     out = RESULTS / f"run-{stamp}.json"
     payload = {"meta": meta, "summary": summary, "cases": records}
     out.write_text(json.dumps(payload, indent=2, default=str) + "\n")
-    (RESULTS / "latest.md").write_text(_markdown(meta, summary, records))
+    if not args.cases:  # a partial run never replaces the full-run summary
+        (RESULTS / "latest.md").write_text(_markdown(meta, summary, records))
 
     total = summary["total"]
     print(
@@ -198,7 +199,7 @@ def main() -> int:
         f"own {summary['own']['passed']}/{summary['own']['cases']}"
     )
     print(f"failures by check: {summary['failures_by_check']}")
-    print(f"wrote {out.relative_to(ROOT)} and evals/results/latest.md")
+    print(f"wrote {out.relative_to(ROOT)}" + ("" if args.cases else " and evals/results/latest.md"))
     if args.min_pass_rate is not None and total["pass_rate"] < args.min_pass_rate:
         print(f"below the gate of {args.min_pass_rate:.0%}")
         return 1

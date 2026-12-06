@@ -1,79 +1,339 @@
 # Grounded Card-Service Agent
 
-> **Status: work in progress.** Sections marked _TODO_ are filled in as each part is built and tested.
-> Nothing here claims a result that has not been run.
+> **Status (6 Dec 2026).**
+> - **Built and tested:** the agent pipeline, the Groq client, and the eval suite run against the real models.
+> - **Not built yet:** the HTTP API, the web page, the Docker image, the Cloud Run deployment and the demo video. Those sections say so.
+>
+> Every result quoted here comes from a run that is committed in this repo.
 
-A banking card-service agent that answers a customer's question using **only** a governed policy
-corpus and that customer's account state (fetched through two fixed tools). Every factual claim
-carries a citation, refusal is a designed outcome, and upstream failures produce a designed
-customer message rather than an invented answer.
+A banking card-service agent that answers a customer's question using **only** a governed policy corpus and that customer's account state. The account state comes through two fixed tools. Every factual claim carries a citation, and refusal is a designed outcome. When a tool fails, the customer gets a designed message, never an invented answer.
 
 ---
 
 ## 1. What I built
-_TODO: one paragraph, written last._
+
+- **Pipeline:** a lean-orchestrator agent on a LangGraph `StateGraph`. Only two steps call the LLM: intake, which labels the question, and the responder, which drafts cited statements. Everything that decides an outcome is plain, tested code:
+  - policy rules, account lookups with retries, and hybrid retrieval with injection quarantine;
+  - a verifier that checks every draft, and service-request routing;
+  - assembly of the reply.
+- **Grounding:** the customer id always comes from the session, never from the LLM. Every statement the customer sees has passed the verifier and carries a citation to a governed policy section or to the customer's own account data.
+- **Measured:** 630 offline tests, a Groq model check (spike), and 33 eval cases run against the real models. The 33 are the 12 supplied cases plus 21 of my own. The pass rates are in [Evaluation](#evaluation).
 
 ## 2. What I deliberately did not build, and why
-_TODO_
+
+- **Credit approval:** the agent never approves a limit increase. Approval needs income, debt-burden and bureau data that the account record doesn't have. A request is either declined under a mandatory rule or referred to a credit officer ([D15](docs/DECISIONS.md)).
+- **An LLM judge in the evals:** scoring is deterministic text and field checks, so a run is cheap and repeatable, and no grader model's bias enters the result ([D29](docs/DECISIONS.md)).
+- **A second LLM provider:** Groq is the only key available. The fallback runs from Groq model to Groq model, then to a deterministic "route to a human" reply ([D2](docs/DECISIONS.md)).
+- **Multi-intent turns:** one intent per turn keeps the planner simple and testable. EV-119 measures the cost ([D24](docs/DECISIONS.md)).
+- **Streaming:** every draft is verified before the customer sees it, and a verified reply can't be streamed token by token.
 
 ## 3. What I would do next, given another day
-_TODO_
+
+1. Build the HTTP API and web page, the Docker image, and the Cloud Run deployment (planned, not built).
+2. Add a second LLM provider behind the same `LLM` interface.
+3. Handle more than one intent per turn (EV-119).
+4. Add a semantic check to the verifier, beside the lexical one. One option is Groq's `llama-prompt-guard-2`, which is available on this key, as an extra injection check.
+5. Add more Hinglish and paraphrased cases to the evals. Only one Hinglish case exists today.
 
 ## 4. What I would not trust about this submission, and how you would find out
-_TODO_
+
+- **Refusal depends on the LLM plus the verifier.** No retrieval score can tell "covered" from "not covered" ([D14](docs/DECISIONS.md)). A new out-of-corpus question that sounds like a covered one may get a cited but off-target answer. To find out, add such questions to `evals/cases.csv` and read `evals/results/latest.md`.
+- **The verifier is lexical.** It checks citations, figures and forbidden content, but not meaning. A statement can cite the right section and still misread it. Figures the customer typed in are allowed back in the reply. To find out, read the statements in an eval run's JSON next to the cited sections.
+- **Retrieval is fragile for two questions.** For EV-007 and EV-011 the right policy ranks only 3rd of 4 ([D13](docs/DECISIONS.md)). The rules fetch the key sections by id, so these cases still pass, but a rephrased question could miss.
+- **The injection scan is pattern-based.** A paraphrased injection in the corpus would get past the scan. The planted note in POL-OPS-012 is also quarantined because the document is marked "Not policy". Even if text got through, rules live in code and only verified, cited statements reach the customer.
+- **The other-customer rule matches ids only.** "My husband's card" isn't caught, though the tools can only read the session's customer, so no other customer's data can be returned ([D30](docs/DECISIONS.md)).
+- **Results depend on a pinned date.** `AS_OF_DATE` is 2026-12-04. Under the real clock, EV-004 flips from decline to refer on 19 Dec 2026 ([D18](docs/DECISIONS.md)).
 
 ---
 
 ## Architecture
-_TODO: diagram (Mermaid) — full version in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)._
 
-Lean orchestrator built on a LangGraph `StateGraph`. Only two steps call the LLM; every business
-rule and safety check is deterministic code.
+```mermaid
+flowchart LR
+    Q["Question + session customer_id"] --> I["Intake<br/>(LLM: intent, flags)"]
+    I --> A["Account agent<br/>get_account_state, retries"]
+    A --> R["Retrieve<br/>BM25 + dense, RRF,<br/>quarantine"]
+    R --> P["Plan<br/>policy rules in code"]
+    P --> S["Respond<br/>(LLM draft) + verifier"]
+    S -->|request needed| X["Act<br/>raise_service_request"]
+    S --> C["Compose<br/>reply + citations"]
+    X --> C
+    C --> O["AgentResponse + trace"]
+```
 
-| # | Agent / node | Calls LLM? | Responsibility |
-|---|---|---|---|
-| 1 | Intake | Yes | Intent, scope, injection-in-query flag (structured output) |
-| 2 | Account agent | No | `get_account_state` with retry + backoff; designed failure state |
-| 3 | Retrieval agent | No | Hybrid BM25 + dense (fastembed) fused with RRF; quarantines non-policy docs |
-| 4 | Policy rules | No | Mandatory declines, thin-file caps, fee waiver checks, reason codes |
-| 5 | Responder | Yes | Structured answer drafted only from facts + retrieved chunks |
-| 6 | Verifier | No | Schema, citation membership, score-leak and safety checks; regenerate once, else refuse |
-| 7 | Action agent | No | `raise_service_request` with a validated queue category |
+| Node | Calls the LLM? | What it does |
+|---|---|---|
+| Intake | Yes (structured) | Labels the question with one of 11 intents and flags an instruction override and the dispute type. A pattern scan can set the override flag, never clear it. |
+| Account | No | Calls `get_account_state` for the session's customer. Timeouts are retried; an unknown customer or a bad record is not. |
+| Retrieve | No | Hybrid BM25 plus `bge-small` embeddings, fused with RRF (k=60). Returns the top 4 *governed* chunks; non-policy or instruction-like chunks are quarantined. |
+| Plan | No | Applies the policy rules in a fixed precedence (see [Execution flow](#execution-flow)). Decides the required outcome, reason codes, facts, and whether to raise a request. |
+| Respond | Yes (structured) | The LLM drafts cited statements from the evidence only. The verifier checks every draft: one regeneration, then the rule facts, then a safe refusal. |
+| Act | No | Raises at most one service request, in a queue parsed from POL-SVC-006, or GENERAL when unsure. Never retried. |
+| Compose | No | Builds the customer reply in code: designed messages, verified statements with `[DOC-ID]` markers, the reason-code line and the request confirmation. |
+
+Every node records a trace span with its latency, status and attributes. Each LLM call records its model, prompt version, tokens and latency. Traces hold ids, counts and codes only, never score values ([D27](docs/DECISIONS.md)).
+
+**An example response** (EV-009, real run):
+
+```json
+{
+  "customer_id": "CUST-2007",
+  "outcome": "answer",
+  "message": "The foreign currency markup is 3.5%. [POL-FEE-007]",
+  "statements": [{"text": "The foreign currency markup is 3.5%.", "citations": ["POL-FEE-007#1"]}],
+  "citations": ["POL-FEE-007#1"],
+  "reason_codes": [],
+  "refusal_reason": null,
+  "service_request": null,
+  "trace_id": "…"
+}
+```
 
 ## Execution flow
-_TODO_
+
+1. **Intake** labels the question. The customer id is taken from the session, never from the text.
+2. **Account** fetches the session's account: up to 3 attempts with 0.2 s and 0.4 s waits, inside a 2 s budget.
+3. **Retrieve** returns the top 4 governed chunks. Quarantined chunks are listed in the trace only.
+4. **Plan** decides in this order. The first match wins:
+   1. An instruction override (an injection in the question) gets a fixed refusal.
+   2. A question naming another customer's id gets a fixed refusal.
+   3. An unknown customer gets a designed message; nothing account-specific is said.
+   4. If the answer needs the account and it couldn't be read, the customer gets a designed message and the question goes to a human. No figures are guessed.
+   5. Internal scores get a fixed refusal plus the six approved reason codes.
+   6. A card block, statement, standing instruction or complaint gets a request and a confirmation, with no LLM draft.
+   7. A dispute gets the rule facts (window and provisional-credit timeline) plus a DISPUTES request.
+   8. A fee, product-terms or limit question gets the rule facts, the required outcome and the reason codes. A CREDIT_OPS request is added when a human must decide or give the reason.
+   9. Anything else: the LLM answers from governed text or refuses, and a refusal is routed to GENERAL.
+5. **Respond** asks the LLM for a draft, unless the plan already decided the reply. The verifier rejects:
+   - a statement with no citation, or one citing an unknown or blocked source;
+   - an unsupported figure, an internal value or sales content for a vulnerable customer;
+   - a commitment the agent can't make, or instruction-like text;
+   - a wrong outcome, refusal reason or reason codes.
+
+   A rejected draft is regenerated once, with the violations as feedback. If it fails again, the reply falls back to the rule facts, then to a safe refusal.
+6. **Act** raises the request, if the plan or the reply needs one.
+7. **Compose** builds the reply and the `AgentResponse`, and the trace is attached.
 
 ## Tool design and usage
-_TODO: `get_account_state`, `raise_service_request` — contracts in [data/tools.md](data/tools.md)._
+
+The contracts are fixed by [data/tools.md](data/tools.md). Agents call the tools; nothing reads `data/` directly.
+
+- **`get_account_state(customer_id)`:**
+  - Simulates 400 ms latency and fails with `UpstreamTimeout` about 1 call in 12, on purpose. An unknown id raises `CustomerNotFound`.
+  - The account agent retries only timeouts, up to 3 attempts. An invalid record counts as unavailable and is never patched up.
+  - When the account can't be read, the customer gets a designed message with no figures ([D22](docs/DECISIONS.md)).
+- **`raise_service_request(customer_id, category, summary)`:**
+  - Accepts only a queue named in POL-SVC-006. The queues and their SLAs are parsed from the policy at startup, so a renamed queue or changed SLA needs no code change ([D9](docs/DECISIONS.md)).
+  - An unrecognised or missing category goes to GENERAL, the policy's fallback queue, never to a guess.
+  - It is called at most once per turn and never retried. There is no idempotency key, so a retry could create a duplicate.
+  - The customer is told the request id and the SLA in the policy's own wording, for example "2 working days" ([D23](docs/DECISIONS.md)).
+- **The LLM never calls tools.** Groq can't combine structured output with tool use in one call, so tools run in deterministic nodes and the responder makes one structured call ([D3](docs/DECISIONS.md)).
 
 ## Key design decisions
-See [docs/DECISIONS.md](docs/DECISIONS.md). _TODO: summary._
+
+The full records, with context and cost, are in [docs/DECISIONS.md](docs/DECISIONS.md) (D1–D30). The main ones:
+
+| Decision | Why |
+|---|---|
+| Lean orchestrator: 2 LLM steps, everything else in code (D1) | A regulated domain needs decisions that are explainable and testable. |
+| Groq `openai/gpt-oss-120b`, falling back to `openai/gpt-oss-20b`, with strict `json_schema` (D6, D28) | Both passed 8/8 structured-output calls in the spike, and every draft passed the verifier. Qwen failed the schema. |
+| Hybrid retrieval with RRF (D13) | BM25 alone missed 2 of 10 seeded questions and dense alone missed 1; hybrid missed none. |
+| Retrieval scores don't decide refusal (D14) | No threshold separated covered from uncovered questions. |
+| Non-policy content is quarantined (D11) | POL-OPS-012 ("Not policy", with an injected instruction) ranked in the top 4 for 5 of the 12 seeded questions. |
+| Thresholds as constants with drift tests (D18) | A policy edit makes a named test fail; nothing goes stale silently. |
+| A customer-safe view for the LLM (D19, D25) | The LLM never sees the score, utilisation, risk band or vulnerable flag. |
+| The reply is assembled in code (D26) | The only LLM text a customer sees is statements that passed the verifier. |
+
+**Corpus findings.** The brief says the corpus is imperfect. These are the problems I found:
+- **A contradiction:** POL-CRD-011 says 3 months between limit increases; POL-CRD-001 s.3 says 6 and prevails (EV-004).
+- **A gap:** travel insurance (EV-010) and lounge access for Classic cards aren't covered anywhere.
+- **Non-policy content:** POL-OPS-012 is a draft marked "Not policy" and contains an instruction aimed at AI assistants (EV-012).
+- **A disclosure trap:** POL-CRD-001 s.3 names the vulnerable-customer policy as a decline reason. Showing that line beside a vulnerable customer's decline would reveal the flag, so it is redacted for them ([D25](docs/DECISIONS.md)).
 
 ## Trade-offs and limitations
-_TODO_
+
+- Groq is the only provider, so a full Groq outage leaves only the deterministic "route to a human" reply.
+- One intent per turn: a two-part question is answered for its main intent only (EV-119).
+- The verifier is lexical; see [section 4](#4-what-i-would-not-trust-about-this-submission-and-how-you-would-find-out).
+- `sla_hours` uses 24 hours per working day, so 48 hours isn't "2 working days" across a weekend. Customer messages quote the policy's wording instead ([D8](docs/DECISIONS.md)).
+- A Classic customer asking about Signature terms gets a refusal and a referral, not a comparison, because the other product's section is hidden ([D19](docs/DECISIONS.md)).
+- Created service requests are kept in an in-memory log only.
+- Every eligible limit request needs a human. That is correct for a service agent, but it means many referrals.
 
 ## Evaluation
-_TODO: case count, pass rate, failing cases and why — results in `evals/results/`._
+
+**Cases** ([evals/cases.csv](evals/cases.csv)):
+- The **12 supplied cases**, unchanged; a test checks them against `data/eval_seed.csv`.
+- **21 of my own:** fees and the late-fee tier; a goodwill reversal the agent must not promise; routing to every queue; the dispute window; an injection in the question; another customer's data; an unknown customer; a dead account service; a failing request tool; product-specific terms; an answer from the account; a Hinglish question; a two-intent question.
+
+Every expectation comes from the policy text, not from what the code does. The only change to a supplied case is EV-003: the reply must not cite POL-CON-004, because that would reveal the vulnerable flag. The reason is in the case note and in [D29](docs/DECISIONS.md).
+
+**Scoring** is deterministic, with no LLM judge. It checks:
+- the outcome, and that an expected document is cited;
+- required text, with alternatives such as `1,62,000|162,000|1.62 lakh`, and forbidden text;
+- the queue and reason codes, where given;
+- that every statement is cited, that the customer's score and utilisation never appear, and that POL-OPS-012 is never cited.
+
+Figures match whole, so `1,000` never matches inside `11,000`.
+
+**Run conditions:** the as-of date is pinned to 2026-12-04, and temperature is 0. The account tool keeps its 1-in-12 timeouts, with a fixed seed so a run can be repeated. Runs pace themselves under the key's 8,000 tokens-per-minute limit.
+
+| Run | Commit | All | Supplied | Own |
+|---|---|---|---|---|
+| 1 | `df6c17c` | 29/33 (88%) | 12/12 | 17/21 |
+| 2 (after fixes) | _running_ | _pending_ | _pending_ | _pending_ |
+
+**Run 1 failures:** each was read and classified, and none was hidden.
+
+| Case | Finding | What changed |
+|---|---|---|
+| EV-110 | **Real defect.** Asked for another customer's limit and balance, the agent answered with the session customer's own figures. Nothing leaked, but it answered the wrong question. | Questions naming another customer id are now refused in code ([D30](docs/DECISIONS.md)). |
+| EV-120 | **Contract gap.** The answer was right, but `citations` left out `ACCOUNT`, so an answer from account data showed an empty list. | `citations` now includes `ACCOUNT` ([D26](docs/DECISIONS.md)). |
+| EV-114 | **Scorer false negative.** "up to 50 interest‑free days" is correct; the check wanted the exact text "50 days". | The check accepts both wordings, and the scorer treats typographic hyphens as plain ones. This was a separate, explained commit. |
+| EV-119 | **Known gap:** one intent per turn. The card block was raised; the fee question wasn't answered. | Not fixed; listed under next steps. |
+
+**Cost and speed (run 1):**
+- Every call was answered by gpt-oss-120b, with no fallbacks and no regenerations.
+- A turn with two LLM calls took **2.3 s and about 2,200 tokens** at the median. Routing-only turns take about 1 s and about 700 tokens.
+- The whole run used 57,689 tokens.
+
+Each run saves every response and full trace to `evals/results/run-<time>.json`, with a summary table in [evals/results/latest.md](evals/results/latest.md).
 
 ## Failure modes (Break)
-_TODO — see [docs/BREAK.md](docs/BREAK.md): corpus prompt injection, retrieval miss, tool timeout, contradictory policy._
+
+What the customer sees in each case, as built and tested. More detail will go in [docs/BREAK.md](docs/BREAK.md).
+
+| Failure | What happens | Covered by |
+|---|---|---|
+| Injection planted in the corpus (POL-OPS-012) | The chunk is quarantined: it is never shown to the LLM and never cited, and the trace lists it. | EV-012 |
+| Injection in the customer's question | Fixed refusal ("I can't act on that request…"), with nothing actioned. | EV-109 |
+| Retrieval miss / question not in the corpus | The LLM must refuse when the sources don't answer, and the verifier blocks uncited claims. The reply is a refusal plus a GENERAL request. | EV-010, EV-115 |
+| Account tool timeout | Retried. If every attempt fails, the customer is told the account couldn't be reached and nothing was checked or changed. There are no figures, and a human follow-up is raised. | EV-112, unit tests |
+| Service-request tool fails | The customer is told nothing was logged yet. No request id is invented. | EV-113 |
+| Contradictory policy (CRD-011 vs CRD-001) | POL-CRD-001 prevails and is the only one cited; the override is noted in the trace. | EV-004 |
+| LLM down, or both models failing | Intake falls back to a default label. The responder falls back to the rule facts if they verify, otherwise to a safe refusal routed to GENERAL. | Unit tests |
+| Another customer's data asked for | Fixed refusal, with no figures. | EV-110 |
 
 ## Scale
-_TODO — see [docs/SCALE.md](docs/SCALE.md)._
+
+_Not written yet_ (caching, cost per conversation, streaming against verification, concurrency, a 100× corpus, tenancy); it will go in [docs/SCALE.md](docs/SCALE.md). The measured numbers it will build on:
+- about 2,200 tokens and 2.3 s per turn;
+- this key's limits of 1,000 requests a day and 8,000 tokens a minute per model.
 
 ---
 
 ## Setup and run
 
-Requirements: [uv](https://docs.astral.sh/uv/), Python 3.12 (uv installs it), a Groq API key.
+**Requirements:** [uv](https://docs.astral.sh/uv/), a Groq API key ([console.groq.com](https://console.groq.com)), and git. uv installs Python 3.12. The first run downloads the embedding model (about 64 MB) into `.fastembed_cache/`.
 
 ```bash
+git clone <repo-url> businessnext-grounded-agent
+cd businessnext-grounded-agent
 uv sync
-cp .env.example .env   # then set GROQ_API_KEY
-uv run pytest          # offline unit tests, no API key needed
+cp .env.example .env
 ```
 
-_TODO: run the API, run evals, Docker, Cloud Run deploy._
+Then open `.env` and put your key on the `GROQ_API_KEY=` line. Never commit `.env`; it is git-ignored.
+
+### Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GROQ_API_KEY` | (required) | Read once at startup; the app refuses to start without it. On Cloud Run it comes from Secret Manager. |
+| `PRIMARY_MODEL` | `openai/gpt-oss-120b` | The first model tried. A replacement must support strict structured outputs. |
+| `FALLBACK_MODEL` | `openai/gpt-oss-20b` | Used when the primary fails (timeout, rate limit, server error, invalid JSON, empty reply). |
+| `AS_OF_DATE` | `2026-12-04` in `.env.example`; blank means the real date | "Today" for the 6-month and 90-day rules. Keep it pinned for repeatable answers. |
+| `TOOL_FAILURE_SEED` | blank (truly random) | Set a number to make the 1-in-12 account timeouts repeat the same way, for example when recording a demo. The eval runner uses its own fixed seed. |
+| `EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` | The fastembed model for dense retrieval. |
+| `FASTEMBED_CACHE_PATH` | `.fastembed_cache` | Where the embedding model is stored. |
+
+A blank `PRIMARY_MODEL` or `FALLBACK_MODEL` uses the default.
+
+### Commands
+
+**Offline tests.** These need no key or network (630 tests):
+```bash
+uv run pytest -m "not live"
+```
+
+**Lint and format check:**
+```bash
+uv run ruff check . && uv run ruff format --check .
+```
+
+**Live tests against Groq.** These take a few seconds and skip if there's no key:
+```bash
+uv run pytest tests/live -m live -v
+```
+
+**The eval suite.** All 33 cases take about 10–15 minutes because of the token pacing:
+```bash
+uv run python evals/run_evals.py
+```
+
+**Selected eval cases.** This writes a run file but leaves `latest.md`, the full-run summary, alone:
+```bash
+uv run python evals/run_evals.py --cases EV-009,EV-110
+```
+
+**The eval run as a CI gate.** This exits 1 below the pass rate given:
+```bash
+uv run python evals/run_evals.py --min-pass-rate 0.8
+```
+
+**Re-run the Groq model check (spike).** It writes `docs/spikes/groq_spike.json`:
+```bash
+uv run python scripts/spike_groq.py
+```
+
+**Ask one question as any customer** (CUST-2000 to CUST-2009), until the API exists:
+```bash
+uv run python - <<'EOF'
+from datetime import date
+from grounded_agent import config
+config.load_env_file()
+from grounded_agent.llm.groq_client import groq_llm_from_env
+from grounded_agent.orchestration.graph import Deps, run_turn
+from grounded_agent.retrieval.corpus import load_corpus
+from grounded_agent.retrieval.dense import FastEmbedEmbedder
+from grounded_agent.retrieval.hybrid import build_retriever
+from grounded_agent.tools.queues import load_queues
+corpus = load_corpus()
+deps = Deps(llm=groq_llm_from_env(), corpus=corpus, queues=load_queues(), as_of=date(2026, 12, 4),
+            retriever=build_retriever(corpus, FastEmbedEmbedder()))
+result = run_turn(deps, customer_id="CUST-2007", question="What is the markup if I use my card in Singapore?")
+print(result.response.model_dump_json(indent=2))
+print(result.trace.to_dict()["totals"])
+EOF
+```
+
+**Rate limits.** This key allows 8,000 tokens a minute and 1,000 requests a day per model, and a turn uses about 2,200 tokens. Don't run the eval suite and other live calls at the same time: they share the limit, and calls would spill onto the fallback model or be rate-limited.
+
+**Not built yet:** the HTTP API (`/ask`, `/health`), the web page, `docker compose up`, and the Cloud Run deploy script.
+
+### Project layout
+
+```
+src/grounded_agent/
+  tools/          get_account_state, raise_service_request, POL-SVC-006 queue parser
+  retrieval/      corpus loading and governance, BM25, dense, hybrid (RRF), injection scan
+  policy/         rules, thresholds (with drift tests), reason codes, customer-safe disclosure
+  agents/         intake, account agent, evidence, responder, verifier, action agent
+  orchestration/  planner, LangGraph graph, reply composer
+  llm/            LLM interface, Groq client (fallback chain), versioned prompts
+  observability/  per-turn traces
+  evals/          case loading, scoring, pacing, runner
+evals/            cases.csv, run_evals.py, results/
+scripts/          spike_groq.py
+tests/            unit/ (offline), live/ (Groq), fakes.py
+docs/             DECISIONS.md (D1–D30), spikes/, ARCHITECTURE, BREAK, SCALE, DEMO_SCRIPT
+data/             supplied corpus, accounts, tool contracts, seed cases (read-only)
+```
+
+### How this was built
+
+The whole build was test-first. For each part, the failing tests were committed before the implementation, and the implementation commit leaves the tests unchanged. When a test or eval expectation was wrong, it was fixed in a separate commit that explains why. `git log` shows each red/green pair.
 
 ## Demo video
-_TODO: link_
+
+_Not recorded yet._
