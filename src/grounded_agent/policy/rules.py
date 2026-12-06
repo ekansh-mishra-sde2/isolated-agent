@@ -431,7 +431,10 @@ def dispute_terms(*, card_present_fraud: bool) -> DisputeTerms:
     if card_present_fraud:
         days, claim = int(t.PROVISIONAL_CREDIT_DAYS_CARD_PRESENT.value), "card-present fraud claims"
     else:
-        days, claim = int(t.PROVISIONAL_CREDIT_DAYS_OTHER.value), "this type of dispute"
+        # POL-SVC-005 says "all other categories". Name them, so the fact reads right both
+        # alone and beside the card-present one when the claim type is unclear.
+        days = int(t.PROVISIONAL_CREDIT_DAYS_OTHER.value)
+        claim = "disputes other than card-present fraud claims"
     window = int(t.DISPUTE_WINDOW_DAYS.value)
     return DisputeTerms(
         provisional_credit_working_days=days,

@@ -5,6 +5,8 @@ import re
 _PLAIN = str.maketrans(
     {
         "\u00a0": " ",  # no-break space
+        "\u2009": " ",  # thin space
+        "\u202f": " ",  # narrow no-break space
         "\u2018": "'",
         "\u2019": "'",
         "\u2010": "-",  # hyphen
@@ -15,9 +17,13 @@ _PLAIN = str.maketrans(
 )
 
 
+_SPACED_PERCENT = re.compile(r"(\d)\s+%")
+
+
 def _normalise(text: str) -> str:
-    """Typographic spaces, quotes, hyphens and en dashes match their plain forms."""
-    return text.translate(_PLAIN)
+    """Typographic spaces, quotes, hyphens and en dashes match their plain forms, and
+    "2.5 %" matches "2.5%"."""
+    return _SPACED_PERCENT.sub(r"\1%", text.translate(_PLAIN))
 
 
 def contains(text: str, term: str) -> bool:
