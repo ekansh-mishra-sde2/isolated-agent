@@ -178,6 +178,7 @@ def groq_llm_from_env(environ: Mapping[str, str] = os.environ, **kwargs: Any) ->
             "GROQ_API_KEY is not set: put it in .env locally, or bind it from Secret Manager "
             "on Cloud Run."
         )
+    kwargs.setdefault("strict", True)  # both default models support it (spike, D6)
     if "client" not in kwargs:
         kwargs["client"] = groq.Groq(
             api_key=key, timeout=DEFAULT_TIMEOUT_S, max_retries=DEFAULT_MAX_RETRIES

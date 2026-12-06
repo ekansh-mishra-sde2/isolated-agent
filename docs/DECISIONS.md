@@ -29,7 +29,21 @@ Short records of each decision: context, choice, and what it costs. Newest last.
 - **Cost:** A cold start on the first request, and a billing-enabled GCP project is needed.
 
 ## D6. Spike results
-_TODO: Groq model list, `json_schema` check, rate limits, image size, cold start._
+Groq part run on 2026-12-06 with `scripts/spike_groq.py`. Raw results: `docs/spikes/groq_spike.json`. The script captures the real intake and responder requests offline, replays them on each model with strict mode off and on, and runs every responder reply through the verifier.
+- **Models on this key:** The chat models are `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `qwen/qwen3.8-27b` and `allam-2-7b` (4K context, too small). There is no Llama 3.x chat model. `meta-llama/llama-prompt-guard-2-86m` is also available; it is noted as a possible extra injection check, not used.
+- **Structured outputs:**
+
+  | Model | strict off | strict on | Verifier on responder drafts |
+  |---|---|---|---|
+  | gpt-oss-120b | 4/4 schema-valid | 4/4 | 4/4 pass |
+  | gpt-oss-20b | 4/4 | 4/4 | 4/4 pass |
+  | qwen3.8-27b | 2/4 (best-effort replies broke the schema) | 3/4 (one 400 with no message) | 2/2 of the valid ones |
+
+  Both gpt-oss models labelled the dispute (EV-007) and the injection (EV-012, `instruction_override=true`) correctly, answered EV-001 with figures that passed the figure check, and refused EV-010 as not covered.
+- **Decision:** The primary is `openai/gpt-oss-120b` and the fallback `openai/gpt-oss-20b`, now confirmed. Strict mode is on in production, so the reply is constrained to the schema; Pydantic still validates it. Qwen is not used.
+- **Latency and tokens:** Intake took 0.4–0.8 s (about 605 prompt tokens, 95–235 completion tokens). The responder took 0.5–1.2 s (1,040–1,260 prompt tokens, 185–460 completion tokens). About 80% of the completion tokens are the gpt-oss reasoning tokens. The largest reply used 460 of the 2,048 `max_completion_tokens`. One turn with intake and responder costs about 2.5K tokens.
+- **Rate limits on this key** (response headers): 1,000 requests per day and 8,000 tokens per minute per model. Each model has its own bucket. That is about three full turns a minute on the primary model, so the eval runner paces itself on the `x-ratelimit-remaining-tokens` header. The daily token limit is not in the headers. Groq's docs list 200K tokens per day for gpt-oss-120b, which is enough for several full eval runs a day at about 2.5K tokens a turn. A busy demo can hit the per-minute limit; the fallback model then takes the call (D28).
+- **Not yet measured:** Docker image size and Cloud Run cold start. These are recorded at deploy time.
 
 ## D7. `AS_OF_DATE` for date-based rules
 - **Context:** The 6-month limit bar and the 90-day re-KYC rule depend on "today", which the brief doesn't define.
@@ -200,7 +214,7 @@ _TODO: Groq model list, `json_schema` check, rate limits, image size, cold start
 
 ## D28. Groq client: the groq SDK, json_schema replies, a two-model fallback chain
 - **SDK:** The official `groq` SDK replaces `langchain-groq`. The agents only need one chat completion with `response_format`, and the SDK raises typed errors (`RateLimitError`, `APITimeoutError`, `AuthenticationError`…), which the fallback chain depends on. Agents still see only the `LLM` protocol.
-- **Request:** System and user messages, `temperature=0`, `max_completion_tokens=2048`, and `response_format={"type": "json_schema", ...}` built from the request's Pydantic model. The schema is rewritten to the shape structured outputs accept: `$ref`s inlined, titles dropped, every object closed with all properties required, and validation-only keywords (`minLength`, `pattern`…) dropped. Pydantic re-validates every reply, so nothing is lost. `strict` is off until the spike confirms the models support it (D6).
+- **Request:** System and user messages, `temperature=0`, `max_completion_tokens=2048`, and `response_format={"type": "json_schema", ...}` built from the request's Pydantic model. The schema is rewritten to the shape structured outputs accept: `$ref`s inlined, titles dropped, every object closed with all properties required, and validation-only keywords (`minLength`, `pattern`…) dropped. Pydantic re-validates every reply, so nothing is lost. `strict` is on for the production client, because both default models support it (D6).
 - **Fallback:** Models are tried in order (`PRIMARY_MODEL`, then `FALLBACK_MODEL`). Any Groq API error (timeout, connection, 429, 5xx, a 400 such as `json_validate_failed`) or an empty reply moves to the next model. An authentication error stops at once, since every model shares the key. If every model fails, `LLMUnavailable` is raised and the graph uses its deterministic fallbacks (D21, D27). Errors that are not Groq errors are bugs and propagate.
 - **Timeouts:** 15 s per call and no SDK retry. Each model has its own rate-limit bucket, so moving to the next model beats waiting on a 429. Worst case per LLM call is 2 × 15 s.
 - **What is logged:** The failure list names the model, error type, HTTP status and Groq error code, never the response body, because a failed generation can echo the customer's message. The reply's latency covers the whole call, failed models included, because that is what the customer waited for.

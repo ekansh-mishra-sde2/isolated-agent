@@ -29,8 +29,8 @@ def as_of_date() -> date:
     return date.fromisoformat(raw) if raw else date.today()
 
 
-# Provisional until the Groq spike confirms them (docs/DECISIONS.md D6). Both support
-# json_schema structured outputs per Groq's docs; the spike checks it on this account.
+# Confirmed by the Groq spike (docs/DECISIONS.md D6): both accept strict json_schema, and
+# each has its own rate-limit bucket. A replacement model must also support strict mode.
 DEFAULT_PRIMARY_MODEL = "openai/gpt-oss-120b"
 DEFAULT_FALLBACK_MODEL = "openai/gpt-oss-20b"
 
