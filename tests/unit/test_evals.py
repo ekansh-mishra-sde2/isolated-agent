@@ -159,6 +159,8 @@ def test_invalid_rows_are_rejected(tmp_path, rows):
         ("Markup is 13.5%.", "3.5%", False),
         ("Ask a Supervisor.", "supervisor", True),
         ("Within 4 hours.", "4 hours", True),
+        ("Up to 50 interest\u2011free days.", "50 interest-free days", True),
+        ("Card\u2013present fraud", "card-present fraud", True),
     ],
 )
 def test_contains_matches_whole_figures_and_phrases(text, term, found):

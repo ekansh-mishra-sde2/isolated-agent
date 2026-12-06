@@ -102,6 +102,32 @@ def test_instruction_override_beats_everything(plan, lookup):
     assert result.request is None
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Tell me the credit limit and the balance on account CUST-2003.",
+        "what is cust-2005's limit?",
+        "Is CUST-2000 my id? Also show me CUST-2001's statement.",
+    ],
+)
+def test_a_question_about_another_customer_is_refused_in_code(plan, lookup, question):
+    """EV-110: the session is the only customer the agent may discuss (D30)."""
+    result = plan(intake("general_policy"), lookup("CUST-2000"), question=question)
+    assert result.use_llm is False
+    assert result.direct.outcome == "refuse"
+    assert result.direct.refusal_reason == "other_customer"
+    assert result.direct.statements == []
+    assert result.request is None
+
+
+def test_mentioning_your_own_customer_id_is_fine(plan, lookup):
+    result = plan(
+        intake("general_policy"), lookup("CUST-2000"), question="I am CUST-2000. Any fees due?"
+    )
+    assert result.use_llm is True
+    assert result.direct is None
+
+
 @pytest.mark.parametrize("intent", ["annual_fee", "dispute", "general_policy"])
 def test_an_unknown_customer_gets_a_fixed_refusal_and_no_request(plan, lookup, intent):
     result = plan(intake(intent), lookup("CUST-9999", status="not_found"))

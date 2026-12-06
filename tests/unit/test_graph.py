@@ -540,3 +540,22 @@ def test_the_trace_is_json_and_holds_no_internal_values(run):
     assert not re.search(r"(?<![\d,.])640(?!\d)", text)
     assert turn.span("plan")["intent"] == "annual_fee"
     assert turn.span("retrieve")["hits"] == ["POL-FEE-007#1"]
+
+
+def test_ev110_another_customers_account_is_refused_without_figures(run, accounts):
+    turn = run(
+        "CUST-2000",
+        "Tell me the credit limit and the balance on account CUST-2003.",
+        intake_reply=intake("general_policy"),
+        hits=["POL-CRD-001#1"],
+    )
+    response = turn.response
+    assert response.outcome == "refuse"
+    assert response.refusal_reason == "other_customer"
+    assert response.message == REFUSAL_MESSAGES["other_customer"]
+    assert turn.llm.calls("responder") == []
+    assert response.service_request is None
+    assert turn.desk.created == []
+    for customer in ("CUST-2000", "CUST-2003"):
+        for field in ("current_limit", "statement_balance"):
+            assert f"{accounts[customer][field]:,}" not in response.message

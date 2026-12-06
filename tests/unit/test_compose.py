@@ -2,7 +2,8 @@
 
 - Each statement is followed by its sources as document ids; ACCOUNT shows as "your account".
 - Refusals, reason codes, service requests and account failures use fixed templates.
-- `citations` lists every chunk id the message relies on, in order, without duplicates.
+- `citations` lists every source id the message relies on (chunk ids, and ACCOUNT for the
+  customer's own account data), in order, without duplicates (D26, revised after EV-120).
 """
 
 import pytest
@@ -82,7 +83,7 @@ def test_statements_carry_their_sources_as_document_ids():
     assert "The annual fee is waived at ₹4,00,000. [POL-FEE-007]" in response.message
     assert "Your card-year spend is ₹1,62,000. [your account]" in response.message
     assert "[POL-SVC-005, POL-FEE-007]" in response.message
-    assert response.citations == ["POL-FEE-007#1", "POL-SVC-005#1"]
+    assert response.citations == ["POL-FEE-007#1", "ACCOUNT", "POL-SVC-005#1"]
     assert [s.text for s in response.statements][0] == "The annual fee is waived at ₹4,00,000."
 
 
@@ -149,3 +150,21 @@ def test_an_unknown_customer_gets_the_designed_message_instead_of_a_refusal_temp
         draft(outcome="refuse", refusal_reason="not_covered"), plan=plan, lookup=lookup
     )
     assert response.message == CUSTOMER_NOT_FOUND_MESSAGE
+
+
+def test_every_refusal_reason_has_a_message():
+    from typing import get_args
+
+    from grounded_agent.schemas import RefusalReason
+
+    assert set(REFUSAL_MESSAGES) == set(get_args(RefusalReason))
+    other = REFUSAL_MESSAGES["other_customer"]
+    assert "signed in" in other
+    assert not any(ch.isdigit() for ch in other)
+
+
+def test_an_account_only_answer_still_lists_its_source():
+    """EV-120: an answer grounded only in account data must not show empty citations."""
+    response = build(draft(("Your minimum due is ₹3,050.", ["ACCOUNT"])))
+    assert response.citations == ["ACCOUNT"]
+    assert "[your account]" in response.message
