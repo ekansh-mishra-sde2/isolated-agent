@@ -598,3 +598,25 @@ def test_ev006_the_run_4_reply_that_dropped_not_frozen_is_caught(corpus, account
     )
     assert codes(verify(reply, ev)) == {"missing_fact"}
     assert verify(fallback_draft(ev), ev).ok
+
+
+# --- numbers written in words (run 6) ---------------------------------------------------
+
+
+def test_a_figure_written_in_words_is_checked_like_digits():
+    """Run 6, EV-007 wrote "within five working days". A wrong number in words must not pass."""
+    wrong = one("The interest-free period is up to fifty days.", CLASSIC)
+    assert codes(verify(wrong, evidence())) == {"unsupported_figure"}
+    assert verify(
+        one("The interest-free period is up to forty-eight days.", CLASSIC), evidence()
+    ).ok
+
+
+def test_a_number_the_source_writes_in_words_supports_digits_and_words():
+    """POL-FEE-007 writes "two reversals per customer per financial year"."""
+    reversals = "POL-FEE-007#2"
+    ev = evidence(sources={**SOURCES, reversals: "Limited to two reversals per financial year."})
+    assert verify(one("You can have up to 2 goodwill reversals a year.", reversals), ev).ok
+    assert verify(one("You can have up to two goodwill reversals a year.", reversals), ev).ok
+    too_many = one("You can have up to three goodwill reversals a year.", reversals)
+    assert codes(verify(too_many, ev)) == {"unsupported_figure"}

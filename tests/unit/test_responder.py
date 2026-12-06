@@ -151,3 +151,8 @@ def test_the_request_asks_for_every_rule_fact_in_full(fee_evidence):
     """EV-006: restating facts loosely let the reply drop "not frozen" (D32)."""
     user = build_responder_request(fee_evidence).user
     assert "restate every one in full" in user
+
+
+def test_the_prompt_asks_for_numbers_in_digits():
+    """Run 6: "five working days" instead of "5 working days" is harder to check."""
+    assert "digits" in load_prompt("responder").text

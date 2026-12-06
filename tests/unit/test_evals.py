@@ -165,6 +165,10 @@ def test_invalid_rows_are_rejected(tmp_path, rows):
         ("Charge is 2.5\u202f% of it.", "2.5%", True),  # run 5, EV-102: narrow no-break space
         ("Charge is 2.5 % of it.", "2.5%", True),
         ("Charge is 12.5 % of it.", "2.5%", False),
+        ("Within five working days.", "5 working days", True),  # run 6, EV-007
+        ("Within sixty days.", "60 days", True),
+        ("Within twenty-five days.", "25 days", True),
+        ("Within five working days.", "15 working days", False),
     ],
 )
 def test_contains_matches_whole_figures_and_phrases(text, term, found):
