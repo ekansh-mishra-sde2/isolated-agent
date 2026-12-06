@@ -11,7 +11,7 @@ dependencies = [
     "langgraph>=1.2.25",
     "numpy>=2.5.5",
     "pydantic>=2.14.4",
-    "python-dotenv>=1.2.4",
+    "python-dotenv>=1.2",
     "rank-bm25>=0.2.2",
     "uvicorn[standard]>=0.55.0",
 ]

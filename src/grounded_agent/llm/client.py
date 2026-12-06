@@ -1,4 +1,4 @@
-"""The LLM interface the agents depend on. The Groq implementation (fallback chain) comes next.
+"""The LLM interface the agents depend on. Groq implementation: llm/groq_client.py.
 
 Agents never import a provider SDK: they call `LLM.complete` with a versioned prompt and the
 Pydantic schema the reply must match, and get the raw text back. Tests inject a fake.

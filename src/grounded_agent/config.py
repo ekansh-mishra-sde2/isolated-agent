@@ -37,10 +37,18 @@ DEFAULT_FALLBACK_MODEL = "openai/gpt-oss-20b"
 
 def llm_models(environ: Mapping[str, str] = os.environ) -> tuple[str, ...]:
     """The model fallback chain: PRIMARY_MODEL then FALLBACK_MODEL (blank = default)."""
-    raise NotImplementedError
+    primary = environ.get("PRIMARY_MODEL", "").strip() or DEFAULT_PRIMARY_MODEL
+    fallback = environ.get("FALLBACK_MODEL", "").strip() or DEFAULT_FALLBACK_MODEL
+    return tuple(dict.fromkeys((primary, fallback)))  # same model twice = one attempt
 
 
 def load_env_file(path: Path = _REPO_ROOT / ".env") -> bool:
     """Load a local .env into os.environ without overriding real env vars. Entry points
-    (API, eval runner) call this; library code and unit tests never do."""
-    raise NotImplementedError
+    (API, eval runner) call this; library code and unit tests never do. Returns whether the
+    file exists. On Cloud Run there is no .env: settings and the key come from the service."""
+    if not path.is_file():
+        return False
+    from dotenv import load_dotenv
+
+    load_dotenv(path, override=False)
+    return True
