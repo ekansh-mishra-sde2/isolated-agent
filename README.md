@@ -25,6 +25,11 @@ A banking card-service agent that answers a customer's question using **only** a
     - EV-108 no longer opens a dispute request for a question.
   - Reading the replies also turned up a misleading dispute-timeline sentence and a verifier gap for numbers written as words ("five working days"). Both are fixed; see [Evaluation](#evaluation).
   - An earlier run hid an off-target pass (EV-115). It has been fixed and the case tightened.
+  - **Run 8, the first full run on the current code, scored 33/35**, with all 12 supplied cases passing. gpt-oss-120b hit its daily limit at the sixth case, so the fallback, gpt-oss-20b, answered 44 of the 57 calls. That makes it a test of the fallback chain under load rather than a like-for-like comparison with run 5.
+  - **Run 8 found an open defect (EV-107):**
+    - On some questions gpt-oss-20b writes its reasoning instead of JSON. With the main model rate-limited, intake then gets no label, and the turn runs as an open question.
+    - The reply told the customer their request "will be routed to the Payments team", but no request was raised.
+    - The verifier's commitment check doesn't cover claims about routing. This is not fixed yet; see [Evaluation](#evaluation).
 
 ## 2. What I deliberately did not build, and why
 
@@ -37,18 +42,23 @@ A banking card-service agent that answers a customer's question using **only** a
 ## 3. What I would do next, given another day
 
 1. Build the HTTP API and web page, the Docker image, and the Cloud Run deployment (planned, not built).
-2. Add a second LLM provider behind the same `LLM` interface.
-3. Handle more than one intent per turn (EV-119).
-4. Add a semantic check to the verifier, beside the lexical one. One option is Groq's `llama-prompt-guard-2`, which is available on this key, as an extra injection check.
-5. Add more Hinglish and paraphrased cases to the evals. Only one Hinglish case exists today.
-6. Mark key points on more rule facts, such as the date a limit can be reconsidered. Today only the re-KYC reassurance is enforced ([D32](docs/DECISIONS.md)).
-7. Tell questions from requests for the routing-only intents too, such as "how do I block my card?", once there are cases for it. Today only disputes make that distinction ([D33](docs/DECISIONS.md)).
+2. Fix the EV-107 failure path found in run 8 ([D35](docs/DECISIONS.md)):
+   - make the verifier reject any statement that claims a request was raised or routed;
+   - record Groq's nested error code in the trace;
+   - stop intake on the fallback model losing its label.
+3. Add a second LLM provider behind the same `LLM` interface.
+4. Handle more than one intent per turn (EV-119).
+5. Add a semantic check to the verifier, beside the lexical one. One option is Groq's `llama-prompt-guard-2`, which is available on this key, as an extra injection check.
+6. Add more Hinglish and paraphrased cases to the evals. Only one Hinglish case exists today.
+7. Mark key points on more rule facts, such as the date a limit can be reconsidered. Today only the re-KYC reassurance is enforced ([D32](docs/DECISIONS.md)).
+8. Tell questions from requests for the routing-only intents too, such as "how do I block my card?", once there are cases for it. Today only disputes make that distinction ([D33](docs/DECISIONS.md)).
 
 ## 4. What I would not trust about this submission, and how you would find out
 
 - **Refusal depends on the LLM plus the verifier.** No retrieval score can tell "covered" from "not covered" ([D14](docs/DECISIONS.md)). A new out-of-corpus question that sounds like a covered one may get a cited but off-target answer. To find out, add such questions to `evals/cases.csv` and read `evals/results/latest.md`.
 - **A decided outcome still applies whatever was asked.** Fee and terms questions may now be refused as "not covered" ([D31](docs/DECISIONS.md)). But a question that intake labels as a limit request or a dispute always gets that decision, even if it is really about something else. To find out, ask an uncovered question worded like a limit or dispute request and check that the reply addresses it.
 - **Intake labels vary between runs, even at temperature 0.** EV-115 was labelled differently in each of its three runs. Every outcome is still checked by the planner and verifier, but different labels can take different paths.
+- **When the main model is rate-limited, some questions lose their intake label.** For EV-107 and EV-115, gpt-oss-20b writes its reasoning instead of JSON every time, and the turn then runs as an open question. In run 8 this produced a reply that promised a routing that never happened ([D35](docs/DECISIONS.md)). To find out, set `PRIMARY_MODEL=openai/gpt-oss-20b`, run the evals, and look for `"source": "default"` in the intake spans.
 - **A reply can still leave out part of most rule facts.** The verifier enforces only the key points a fact marks, and today only the re-KYC fact marks any ("not frozen", "limit unaffected"; [D32](docs/DECISIONS.md)). Other facts can be restated partially. The check is also lexical: it proves a wording is there, not that its sentence is right. To find out, compare each reply with the `facts` the plan produced, which are in the trace.
 - **Whether a dispute request is raised depends on an intake label.** A question about how disputes work is answered without a request; a reported transaction, or an unclear message, gets one ([D33](docs/DECISIONS.md)). If intake labels a real report as a question, no request is raised. To find out, run reworded fraud reports through the evals and check that each is routed to DISPUTES.
 - **The verifier is lexical.** It checks citations, figures and forbidden content, but not meaning. A statement can cite the right section and still misread it. Figures the customer typed in are allowed back in the reply. Numbers in words are checked only up to ninety-nine ([D34](docs/DECISIONS.md)). To find out, read the statements in an eval run's JSON next to the cited sections.
@@ -205,6 +215,7 @@ Figures match whole, so `1,000` never matches inside `11,000`.
 | **5 (full, 35 cases)** | `b8f227a` | **32/35 as scored; 34/35 re-scored after two check fixes** | **12/12** | **20/23 (22/23)** |
 | 6 (dispute wording fix, 7 cases) | `65dc006` | 6/7 (7/7 re-scored after the number-word fix) | 0/1 (1/1) | 6/6 |
 | 7 (responder-v3, 6 cases, mostly on the fallback model) | `b645876` | 6/6 | 3/3 | 3/3 |
+| **8 (full, 35 cases; 44 of 57 calls on the fallback model)** | `333f218` | **33/35 (94%)** | **12/12** | **21/23** |
 
 \* Run 2's results file names `c7c5241`, the commit at HEAD when it finished. The agent code was the same as at `1e59da0`, the fix commit. The runner now records the commit when a run starts.
 
@@ -266,7 +277,23 @@ Figures match whole, so `1,000` never matches inside `11,000`.
 - **Result: 6/6**, with every number in digits.
 - gpt-oss-120b was still rate-limited, so 11 of the 12 calls were answered by the fallback, gpt-oss-20b. The fixes hold on the smaller model too: EV-006 keeps "not frozen and your existing limit is unaffected".
 - **One weaker reply:** 20b's EV-005 says "1.25 times your current limit, which is ₹1,50,000". ₹1,50,000 is the cap, not the current limit, and a lexical verifier can't catch that.
-- **There is no full run on responder-v3 yet,** because the main model's daily limit was reached. Run 5 is the latest full run.
+- That left no full run on responder-v3, because the main model's daily limit had been reached. Run 8 is that run.
+
+**Run 8: all 35 cases on the current code** ([D35](docs/DECISIONS.md)).
+- **Models:** a probe just before the run showed gpt-oss-120b answering again, but it returned 429s from the sixth case on. gpt-oss-20b answered 44 of the 57 calls. This is the first full run of `responder-v3` and the first of the fallback chain under sustained load. It is not a like-for-like comparison with run 5.
+- **Result: 33/35 (94%):** 12/12 supplied, 21/23 own.
+  - **EV-119:** the known two-question gap.
+  - **EV-107, a real defect in a failure path:**
+    1. gpt-oss-120b returned a 429. gpt-oss-20b returned a 400 `output_parse_failed`: it wrote its reasoning as plain text instead of the JSON. Its reasoning had the right label (`standing_instruction`). I reproduced this 3 times out of 3 at temperature 0.
+    2. Intake fell back to its default label, an open question. That path neither requires an outcome nor raises a request.
+    3. The reply: "Your request to change the bank account … will be routed to the Payments team. They will process it within 2 working days." **No request was raised.**
+    4. The statement cites POL-SVC-006, and its figure is in that section, so the verifier passed it. The prompt forbids saying anything has been actioned, but the verifier's commitment check covers only approvals and limit changes.
+  - **Also seen:**
+    - The trace recorded "BadRequestError 400" without Groq's error code, because Groq nests the code one level down.
+    - EV-115 lost its intake label the same way. It passed only because the responder refused as "not covered" under the default label.
+- **The other 33 replies were read and are on-target.**
+  - EV-006 keeps "not frozen", and EV-108 and EV-123 open no request. EV-005, on gpt-oss-120b this time, states the cap correctly ("up to ₹1,50,000").
+  - One weaker pattern on both models: product-terms replies sometimes add the card's revolve rate and interest-free period to a markup or lounge question (EV-009, EV-116, EV-118). These are correct and cited, but nobody asked. They follow from "restate every fact in full" ([D32](docs/DECISIONS.md)), because the plan attaches the card's terms to every product-terms question.
 
 **Cost and speed:**
 - Every call was answered by gpt-oss-120b, with no fallbacks and no regenerations.
@@ -275,6 +302,7 @@ Figures match whole, so `1,000` never matches inside `11,000`.
 - Run 2 was the same: a 2.3 s and 2,233-token median, 57,942 tokens in all. The only regeneration was EV-115's, and every call was again answered by the primary model.
 - Run 4: a 2.25 s and 2,273-token median for two-call turns, 56,766 tokens in all.
 - Run 5 (35 cases): a 2.29 s median, 67,987 tokens in all.
+- Run 8 (35 cases, mostly on gpt-oss-20b): a 1.92 s median, 69,499 tokens in all. Token totals count only calls that returned a reply. Rate-limited and unparseable attempts aren't counted.
 
 Each run saves every response and full trace to `evals/results/run-<time>.json`, with a summary table in [evals/results/latest.md](evals/results/latest.md).
 
@@ -290,7 +318,7 @@ What the customer sees in each case, as built and tested. More detail will go in
 | Account tool timeout | Retried. If every attempt fails, the customer is told the account couldn't be reached and nothing was checked or changed. There are no figures, and a human follow-up is raised. | EV-112, unit tests |
 | Service-request tool fails | The customer is told nothing was logged yet. No request id is invented. | EV-113 |
 | Contradictory policy (CRD-011 vs CRD-001) | POL-CRD-001 prevails and is the only one cited; the override is noted in the trace. | EV-004 |
-| LLM down, or both models failing | Intake falls back to a default label. The responder falls back to the rule facts if they verify, otherwise to a safe refusal routed to GENERAL. | Unit tests |
+| LLM down, or both models failing | Intake falls back to a default label. The responder falls back to the rule facts if they verify, otherwise to a safe refusal routed to GENERAL. **Gap, not fixed yet:** if only intake fails and the responder still works, the turn runs as an open question, and in run 8 the reply promised a routing that never happened ([D35](docs/DECISIONS.md)). | Unit tests; run 8 EV-107 |
 | Another customer's data asked for | Fixed refusal, with no figures. | EV-110 |
 
 ## Scale

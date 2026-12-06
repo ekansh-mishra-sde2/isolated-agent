@@ -339,3 +339,25 @@ Groq part run on 2026-12-06 with `scripts/spike_groq.py`. Raw results: `docs/spi
   - gpt-oss-120b was still returning 429s, so 11 of the 12 calls were answered by gpt-oss-20b. On 20b, EV-006 still keeps "not frozen and your existing limit is unaffected".
   - **A weaker reply the checks don't catch:** 20b's EV-005 says "1.25 times your current limit, which is ₹1,50,000". ₹1,50,000 is the cap, not the current limit. The figure is cited and supported, so a lexical verifier can't see the misattribution.
 - **No full run on responder-v3:** the main model's daily token limit was reached, and a full run on the fallback model wouldn't be comparable with runs 1–5. The next full run should use gpt-oss-120b.
+
+## D35. Run 8: a full run mostly on the fallback model, and a false routing claim when intake fails
+- **Run 8, all 35 cases** (`run-20261206T092902Z.json`, commit `333f218`, prompts `intake-v2` and `responder-v3`): **33/35 as scored**, 12/12 supplied and 21/23 own. Median 1.92 s; 69,499 tokens in all.
+  - **Models:** a one-call probe just before the run got a reply from gpt-oss-120b, but it returned 429s from EV-006 on, most likely the daily token limit again. 13 calls were answered by gpt-oss-120b and 44 by gpt-oss-20b.
+  - **Comparability:** this is the first full run of `responder-v3` and of the fallback chain under sustained load. It is not a like-for-like comparison with run 5, which ran entirely on gpt-oss-120b.
+- **EV-119** is the known two-question gap (D24).
+- **EV-107 is a real defect in a failure path:**
+  - **Intake failed on both models.** gpt-oss-120b returned a 429. gpt-oss-20b returned a 400 `output_parse_failed`: it wrote its reasoning as plain text ("We need to classify the intent…") instead of the JSON. The reasoning itself had the right label, `standing_instruction`. I reproduced this 3/3 at temperature 0, and the EV-115 question fails the same way.
+  - **Intake fell back to `general_policy` (D24),** so the planner set no required outcome and raised no request.
+  - **The responder answered from POL-SVC-006:** "Your request to change the bank account … will be routed to the Payments team. They will process it within 2 working days." **No request was raised.**
+  - **Why the verifier passed it:** the statement cites a real section, and its figure is in that section. Rule 6 of the prompt forbids saying anything has been actioned, but `_COMMITMENT` matches only approvals and limit changes, not routing or processing.
+- **The trace lost the cause.** It recorded "BadRequestError 400" with no Groq code. Groq nests the code under `error` in the response body, and `_describe` reads only the top level.
+- **EV-115 passed through the same failure:** intake lost its label the same way, and the responder refused as "not covered" under the default label. The pass doesn't exercise the labelled path (D31).
+- **The other 33 replies were read, and all are on-target.**
+  - EV-006 keeps "not frozen". EV-108 and EV-123 open no request. EV-005, on gpt-oss-120b, states the cap correctly ("up to ₹1,50,000"), unlike gpt-oss-20b in run 7.
+  - **A weaker pattern on both models:** product-terms replies sometimes add the card's revolve rate and interest-free period to a markup or lounge question (EV-009, EV-116, EV-118). These are correct and cited, but nobody asked.
+  - That padding follows from D32's "restate every fact in full", because the plan attaches the card's terms facts to every product-terms question.
+- **Token totals** count only calls that returned a reply. Rate-limited and unparseable attempts are not in the trace totals.
+- **Not fixed in this run.** The proposed fix, test-first:
+  1. **Verifier:** reject statements that claim a request was raised or routed, or that something will be processed. Code adds the request line only when a request exists.
+  2. **Trace:** `_describe` reads the nested Groq error code.
+  3. **Intake on the fallback model:** try a reasoning setting or a prompt change against the two failing questions. Then decide whether a turn with no intake label should be routed to a human rather than treated as an open question.
