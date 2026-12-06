@@ -147,6 +147,7 @@ def main() -> int:
     never_cite = _never_cite(corpus)
     pacer = TokenPacer(args.tpm)
     started = datetime.now(UTC)
+    commit = _commit()  # taken at the start: the code this run executes
     print(f"{len(cases)} cases; models {llm.models}; never cite {never_cite}", flush=True)
 
     results: list[CaseResult] = []
@@ -176,7 +177,7 @@ def main() -> int:
     total_tokens = sum(r["tokens"] for r in records)
     meta = {
         "started_at": started.strftime("%Y-%m-%d %H:%M UTC"),
-        "commit": _commit(),
+        "commit": commit,
         "models": list(llm.models),
         "as_of": AS_OF.isoformat(),
         "prompts": [load_prompt(name).version for name in ("intake", "responder")],
