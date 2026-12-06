@@ -1,6 +1,7 @@
 """Runtime configuration read from the environment. No secrets are defined here."""
 
 import os
+from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 
@@ -26,3 +27,20 @@ def as_of_date() -> date:
     demos so expected outcomes never drift; unset or blank means the real clock."""
     raw = os.environ.get("AS_OF_DATE", "").strip()
     return date.fromisoformat(raw) if raw else date.today()
+
+
+# Provisional until the Groq spike confirms them (docs/DECISIONS.md D6). Both support
+# json_schema structured outputs per Groq's docs; the spike checks it on this account.
+DEFAULT_PRIMARY_MODEL = "openai/gpt-oss-120b"
+DEFAULT_FALLBACK_MODEL = "openai/gpt-oss-20b"
+
+
+def llm_models(environ: Mapping[str, str] = os.environ) -> tuple[str, ...]:
+    """The model fallback chain: PRIMARY_MODEL then FALLBACK_MODEL (blank = default)."""
+    raise NotImplementedError
+
+
+def load_env_file(path: Path = _REPO_ROOT / ".env") -> bool:
+    """Load a local .env into os.environ without overriding real env vars. Entry points
+    (API, eval runner) call this; library code and unit tests never do."""
+    raise NotImplementedError
