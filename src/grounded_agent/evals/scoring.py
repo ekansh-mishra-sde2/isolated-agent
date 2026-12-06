@@ -17,8 +17,22 @@ class CaseScore:
     failures: tuple[str, ...]
 
 
+_PLAIN = str.maketrans(
+    {
+        "\u00a0": " ",  # no-break space
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u2010": "-",  # hyphen
+        "\u2011": "-",  # non-breaking hyphen
+        "\u2012": "-",  # figure dash
+        "\u2013": "-",  # en dash
+    }
+)
+
+
 def _normalise(text: str) -> str:
-    return text.replace(" ", " ").replace("’", "'").replace("‘", "'")
+    """Typographic spaces, quotes, hyphens and en dashes match their plain forms."""
+    return text.translate(_PLAIN)
 
 
 def contains(text: str, term: str) -> bool:

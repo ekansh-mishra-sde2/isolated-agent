@@ -203,7 +203,7 @@ Groq part run on 2026-12-06 with `scripts/spike_groq.py`. Raw results: `docs/spi
 
 ## D26. The customer reply is assembled in code
 - **Assembly:** In order: the account-failure message (if the reply depended on the account), the refusal template (if refusing), each verified statement followed by its document ids ("your account" for `ACCOUNT`), a reason-code line cited to POL-GOV-009, and the service-request confirmation cited to POL-SVC-006. The only LLM-written text a customer sees is statements that passed the verifier.
-- **`citations`** lists every chunk id the message relies on, in order, without duplicates.
+- **`citations`** lists every source id the message relies on, in order, without duplicates: chunk ids and, since the first eval run, `ACCOUNT` for the customer's own account data. Leaving `ACCOUNT` out made an answer grounded only in account data show an empty list, which reads as uncited to anyone consuming the API (EV-120, D29).
 
 ## D27. One LangGraph StateGraph per turn, with a trace span per node
 - **Shape:** `intake → account → retrieve → plan → respond → [act] → compose`. A conditional edge sends the turn to `act` only when a request is needed: one the plan requires, an unanswered question (refusal "not_covered" or the safe refusal), or a reply that says a request was raised. The `ActionAgent` is created inside `act`, so there is one request per turn at most.
@@ -254,3 +254,8 @@ Groq part run on 2026-12-06 with `scripts/spike_groq.py`. Raw results: `docs/spi
   - **EV-120, a contract gap.** The answer was right (due 8 Sep 2026, minimum ₹3,050, each statement cited to the account), but `AgentResponse.citations` holds chunk ids only (D26). An answer grounded in account data therefore shows an empty citation list, which reads as uncited to anyone consuming the API.
   - **EV-114, a scorer false negative.** "You get up to 50 interest‑free days on the Signature card. [POL-PRD-010]" is correct, but the check looked for the exact text "50 days".
   - **EV-119, the known gap (D24).** The card block was raised in CARDS_URGENT within 4 hours, but the fee question was not answered.
+
+## D30. Only the session's customer may be discussed
+- **Rule:** If a question names a customer id other than the session's (for example "the balance on account CUST-2003"), the planner refuses in code with the `other_customer` reason. This happens before any LLM call or account figure is used. The reply is a fixed message saying the agent can only help with the account the customer is signed in with. No service request is raised.
+- **Why:** The first eval run showed the LLM answering such a question with the session customer's own figures (EV-110). Nothing leaked, because the customer id comes from the session, but the agent answered a different question. The refusal is deterministic so it can't depend on the model reading the question carefully.
+- **Limit:** The rule matches explicit ids (`CUST-` plus digits, any case). A third party named in words ("my husband's card") isn't caught by this rule. The account tool still only reads the session's customer, so no other customer's data can be returned either way.

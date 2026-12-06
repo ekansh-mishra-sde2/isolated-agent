@@ -13,8 +13,9 @@ from pydantic import BaseModel, ConfigDict, Field
 Outcome = Literal["answer", "decline_with_reason", "raise_request", "refuse"]
 # Approved adverse-action codes (POL-GOV-009); a drift test ties this to REASON_CODES.
 ReasonCode = Literal["AA01", "AA02", "AA03", "AA04", "AA05", "AA06"]
-# Picks the refusal template: not in the corpus / internal data asked for / unsafe request.
-RefusalReason = Literal["not_covered", "internal_information", "unsafe_request"]
+# Picks the refusal template: not in the corpus / internal data asked for / unsafe request /
+# another customer's account asked about (only the session's customer may be discussed).
+RefusalReason = Literal["not_covered", "internal_information", "unsafe_request", "other_customer"]
 
 
 class Statement(BaseModel):
@@ -50,7 +51,7 @@ class AgentResponse(BaseModel):
     outcome: Outcome
     message: str  # the customer-facing reply, with citation markers
     statements: list[Statement]  # the verified, cited statements the message contains
-    citations: list[str]  # every source id the message relies on (chunk ids)
+    citations: list[str]  # every source id the message relies on (chunk ids, ACCOUNT)
     reason_codes: list[ReasonCode]
     refusal_reason: RefusalReason | None
     service_request: ServiceRequestInfo | None

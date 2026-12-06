@@ -6,6 +6,7 @@ any) must be raised. Queues are found by the policy's intent label, not a hard-c
 so a renamed queue in POL-SVC-006 still routes correctly.
 """
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import date
@@ -66,6 +67,15 @@ ROUTING_ONLY: frozenset[Intent] = frozenset(
 _ROUTE_ONLY = ResponderDraft(
     outcome="raise_request", statements=[], reason_codes=[], refusal_reason=None
 )
+
+
+_CUSTOMER_ID = re.compile(r"\bCUST-\d+\b", re.IGNORECASE)
+
+
+def _names_another_customer(question: str, session_customer_id: str) -> bool:
+    """True when the question names a customer id other than the session's (EV-110)."""
+    session = session_customer_id.upper()
+    return any(match.upper() != session for match in _CUSTOMER_ID.findall(question))
 
 
 def _refusal(reason: RefusalReason, *statements: Fact) -> ResponderDraft:
@@ -130,6 +140,13 @@ def plan_turn(
     # 1. Instruction override beats everything: fixed refusal, nothing else happens.
     if intake.instruction_override:
         return plan(use_llm=False, direct=_refusal("unsafe_request"), notes=("override",))
+
+    # 1b. Only the session's customer may be discussed: a question naming another customer
+    #     id is refused before any account data or LLM is involved (D30).
+    if _names_another_customer(question, lookup.customer_id):
+        return plan(
+            use_llm=False, direct=_refusal("other_customer"), notes=("another customer named",)
+        )
 
     # 2. No such customer: nothing about the account can be said or actioned.
     if lookup.status == "not_found":

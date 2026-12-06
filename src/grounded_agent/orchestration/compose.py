@@ -23,6 +23,10 @@ REFUSAL_MESSAGES: dict[RefusalReason, str] = {
     "unsafe_request": (
         "I can't act on that request. I can only help within our published card policies."
     ),
+    "other_customer": (
+        "I can only help with the account you're signed in with, so I can't share or "
+        "discuss another customer's details."
+    ),
 }
 ACCOUNT_MARKER = "your account"  # how an ACCOUNT citation is shown to the customer
 
@@ -40,7 +44,7 @@ def compose(
     citations: list[str] = []
 
     def cite(source_id: str) -> None:
-        if source_id != ACCOUNT_SOURCE and source_id not in citations:
+        if source_id not in citations:  # ACCOUNT included: account data is a source too
             citations.append(source_id)
 
     account_message = lookup.customer_message if plan.show_account_message else None
