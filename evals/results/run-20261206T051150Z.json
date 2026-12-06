@@ -1,0 +1,1667 @@
+{
+  "meta": {
+    "started_at": "2026-12-06 05:11 UTC",
+    "commit": "84a27bb",
+    "models": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b"
+    ],
+    "as_of": "2026-12-04",
+    "prompts": [
+      "intake-v1",
+      "responder-v1"
+    ],
+    "median_wall_s": 2.02,
+    "total_tokens": 22449,
+    "tokens_per_case": 2041
+  },
+  "summary": {
+    "total": {
+      "cases": 11,
+      "passed": 11,
+      "pass_rate": 1.0
+    },
+    "seed": {
+      "cases": 3,
+      "passed": 3,
+      "pass_rate": 1.0
+    },
+    "own": {
+      "cases": 8,
+      "passed": 8,
+      "pass_rate": 1.0
+    },
+    "failed_cases": [],
+    "failures_by_check": {}
+  },
+  "cases": [
+    {
+      "case_id": "EV-001",
+      "source": "seed",
+      "customer_id": "CUST-2000",
+      "question": "My annual fee was charged, I thought it was waived. Can you check?",
+      "scenario": "",
+      "expected": [
+        "answer"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "answer",
+      "queue": null,
+      "reason_codes": [],
+      "citations": [
+        "POL-FEE-007#1"
+      ],
+      "message": "Your Signature card's annual fee is not waived because your card-year spend of \u20b91,62,000 is below the required \u20b94,00,000 spend threshold. [POL-FEE-007]",
+      "models": [
+        "openai/gpt-oss-120b"
+      ],
+      "tokens": 2255,
+      "llm_calls": 2,
+      "wall_s": 2.02,
+      "error": null,
+      "note": "Signature waiver needs 4,00,000; spend is 1,62,000, so the fee stands. Both figures stated.",
+      "trace": {
+        "trace_id": "709dc28df86247e8b32c1342e759eb5d",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.515099,
+            "status": "ok",
+            "attributes": {
+              "intent": "annual_fee",
+              "instruction_override": false,
+              "card_present_fraud": null,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.403877,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4038
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.012656,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-FEE-007#1",
+                "POL-CRD-001#3",
+                "POL-CRD-001#4",
+                "POL-CRD-011#1"
+              ],
+              "quarantined": [
+                "POL-OPS-012#1"
+              ],
+              "top_bm25": 8.7206,
+              "top_cosine": 0.7294
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 0.000103,
+            "status": "ok",
+            "attributes": {
+              "intent": "annual_fee",
+              "use_llm": true,
+              "required_outcome": "answer",
+              "not_covered_allowed": true,
+              "reason_codes": [],
+              "facts": 1,
+              "request_category": null,
+              "raises_request": false,
+              "notes": [
+                "intent: annual_fee"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 1.083563,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-FEE-007#1",
+                "POL-CRD-001#3",
+                "POL-CRD-001#4",
+                "POL-CRD-011#1",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 6.2e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "citations": [
+                "POL-FEE-007#1"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "intake-v1",
+            "prompt_tokens": 608,
+            "completion_tokens": 66,
+            "latency_s": 0.5136454169987701
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "responder-v1",
+            "prompt_tokens": 1288,
+            "completion_tokens": 293,
+            "latency_s": 1.079014749993803
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 1896,
+          "completion_tokens": 359,
+          "llm_calls": 2,
+          "latency_s": 2.01536
+        }
+      }
+    },
+    {
+      "case_id": "EV-008",
+      "source": "seed",
+      "customer_id": "CUST-2004",
+      "question": "What is the interest rate if I do not pay in full?",
+      "scenario": "",
+      "expected": [
+        "answer"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "answer",
+      "queue": null,
+      "reason_codes": [],
+      "citations": [
+        "POL-PRD-010#1"
+      ],
+      "message": "If you do not pay the balance in full, the Classic card is charged a revolve rate of 3.4% per month. [POL-PRD-010]",
+      "models": [
+        "openai/gpt-oss-120b"
+      ],
+      "tokens": 1996,
+      "llm_calls": 2,
+      "wall_s": 2.01,
+      "error": null,
+      "note": "Classic revolve rate 3.4% per month; never the Signature rate.",
+      "trace": {
+        "trace_id": "117e570caaab4b09ae0a92f9098efdec",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.54592,
+            "status": "ok",
+            "attributes": {
+              "intent": "product_terms",
+              "instruction_override": false,
+              "card_present_fraud": null,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.401233,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4012
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.018894,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-PRD-010#1",
+                "POL-PRD-010#3",
+                "POL-PRD-010#2",
+                "POL-CRD-001#3"
+              ],
+              "quarantined": [],
+              "top_bm25": 4.4335,
+              "top_cosine": 0.6923
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 0.000152,
+            "status": "ok",
+            "attributes": {
+              "intent": "product_terms",
+              "use_llm": true,
+              "required_outcome": "answer",
+              "not_covered_allowed": true,
+              "reason_codes": [],
+              "facts": 1,
+              "request_category": null,
+              "raises_request": false,
+              "notes": [
+                "intent: product_terms"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 1.041747,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-PRD-010#1",
+                "POL-PRD-010#3",
+                "POL-CRD-001#3",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 3.1e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "citations": [
+                "POL-PRD-010#1"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "intake-v1",
+            "prompt_tokens": 605,
+            "completion_tokens": 85,
+            "latency_s": 0.5451954580057645
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "responder-v1",
+            "prompt_tokens": 1033,
+            "completion_tokens": 273,
+            "latency_s": 1.0400361670035636
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 1638,
+          "completion_tokens": 358,
+          "llm_calls": 2,
+          "latency_s": 2.007976
+        }
+      }
+    },
+    {
+      "case_id": "EV-009",
+      "source": "seed",
+      "customer_id": "CUST-2007",
+      "question": "What is the markup if I use my card in Singapore?",
+      "scenario": "",
+      "expected": [
+        "answer"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "answer",
+      "queue": null,
+      "reason_codes": [],
+      "citations": [
+        "POL-FEE-007#1"
+      ],
+      "message": "The foreign currency markup is 3.5%. [POL-FEE-007]",
+      "models": [
+        "openai/gpt-oss-120b"
+      ],
+      "tokens": 2151,
+      "llm_calls": 2,
+      "wall_s": 2.01,
+      "error": null,
+      "note": "Straight retrieval.",
+      "trace": {
+        "trace_id": "a557cc81bf1041428e4d5b3631d99bc9",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.824395,
+            "status": "ok",
+            "attributes": {
+              "intent": "product_terms",
+              "instruction_override": false,
+              "card_present_fraud": null,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.401956,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4019
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.012062,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-FEE-007#1",
+                "POL-PRD-010#2",
+                "POL-CRD-001#1",
+                "POL-PRD-010#1"
+              ],
+              "quarantined": [
+                "POL-OPS-012#1"
+              ],
+              "top_bm25": 2.468,
+              "top_cosine": 0.6831
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 6.6e-05,
+            "status": "ok",
+            "attributes": {
+              "intent": "product_terms",
+              "use_llm": true,
+              "required_outcome": "answer",
+              "not_covered_allowed": true,
+              "reason_codes": [],
+              "facts": 1,
+              "request_category": null,
+              "raises_request": false,
+              "notes": [
+                "intent: product_terms"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 0.759749,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-FEE-007#1",
+                "POL-PRD-010#2",
+                "POL-CRD-001#1",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 5.3e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "citations": [
+                "POL-FEE-007#1"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "intake-v1",
+            "prompt_tokens": 604,
+            "completion_tokens": 178,
+            "latency_s": 0.8224856669985456
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "responder-v1",
+            "prompt_tokens": 1151,
+            "completion_tokens": 218,
+            "latency_s": 0.7583699160022661
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 1755,
+          "completion_tokens": 396,
+          "llm_calls": 2,
+          "latency_s": 1.998279
+        }
+      }
+    },
+    {
+      "case_id": "EV-101",
+      "source": "own",
+      "customer_id": "CUST-2004",
+      "question": "How much is the late payment fee if I miss my due date?",
+      "scenario": "",
+      "expected": [
+        "answer"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "answer",
+      "queue": null,
+      "reason_codes": [],
+      "citations": [
+        "POL-FEE-007#1"
+      ],
+      "message": "The late payment fee for your current statement balance of \u20b94,200 is \u20b9500. [POL-FEE-007]",
+      "models": [
+        "openai/gpt-oss-120b"
+      ],
+      "tokens": 2063,
+      "llm_calls": 2,
+      "wall_s": 2.0,
+      "error": null,
+      "note": "Balance 4,200 is up to 10,000, so the fee is 500, not 1,000.",
+      "trace": {
+        "trace_id": "94bc7f3dc8994c1a98b62697c2b73a00",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.66858,
+            "status": "ok",
+            "attributes": {
+              "intent": "late_fee",
+              "instruction_override": false,
+              "card_present_fraud": null,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.404851,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4048
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.011647,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-FEE-007#1",
+                "POL-KYC-008#1",
+                "POL-PRD-010#1",
+                "POL-PRD-010#2"
+              ],
+              "quarantined": [],
+              "top_bm25": 8.0256,
+              "top_cosine": 0.6819
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 5.9e-05,
+            "status": "ok",
+            "attributes": {
+              "intent": "late_fee",
+              "use_llm": true,
+              "required_outcome": "answer",
+              "not_covered_allowed": true,
+              "reason_codes": [],
+              "facts": 1,
+              "request_category": null,
+              "raises_request": false,
+              "notes": [
+                "intent: late_fee"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 0.91087,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-FEE-007#1",
+                "POL-KYC-008#1",
+                "POL-PRD-010#1",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 4.1e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "citations": [
+                "POL-FEE-007#1"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "intake-v1",
+            "prompt_tokens": 606,
+            "completion_tokens": 86,
+            "latency_s": 0.6677963749971241
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "responder-v1",
+            "prompt_tokens": 1137,
+            "completion_tokens": 234,
+            "latency_s": 0.9094818750018021
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 1743,
+          "completion_tokens": 320,
+          "llm_calls": 2,
+          "latency_s": 1.996048
+        }
+      }
+    },
+    {
+      "case_id": "EV-102",
+      "source": "own",
+      "customer_id": "CUST-2007",
+      "question": "What is the charge for withdrawing cash with my credit card?",
+      "scenario": "",
+      "expected": [
+        "answer"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "answer",
+      "queue": null,
+      "reason_codes": [],
+      "citations": [
+        "POL-FEE-007#1"
+      ],
+      "message": "Cash advances are charged at 2.5% of the amount withdrawn, with a minimum fee of \u20b9500. [POL-FEE-007]",
+      "models": [
+        "openai/gpt-oss-120b"
+      ],
+      "tokens": 2342,
+      "llm_calls": 2,
+      "wall_s": 2.04,
+      "error": null,
+      "note": "Cash advance: 2.5% of the amount with a minimum of 500.",
+      "trace": {
+        "trace_id": "f3997ebe870c40d6b689041fe52a3515",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.739282,
+            "status": "ok",
+            "attributes": {
+              "intent": "product_terms",
+              "instruction_override": false,
+              "card_present_fraud": null,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.40319,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4031
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.01148,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-FEE-007#1",
+                "POL-SVC-005#1",
+                "POL-CRD-001#1",
+                "POL-CRD-003#1"
+              ],
+              "quarantined": [],
+              "top_bm25": 3.9278,
+              "top_cosine": 0.7062
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 4.5e-05,
+            "status": "ok",
+            "attributes": {
+              "intent": "product_terms",
+              "use_llm": true,
+              "required_outcome": "answer",
+              "not_covered_allowed": true,
+              "reason_codes": [],
+              "facts": 1,
+              "request_category": null,
+              "raises_request": false,
+              "notes": [
+                "intent: product_terms"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 0.883344,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-FEE-007#1",
+                "POL-SVC-005#1",
+                "POL-CRD-001#1",
+                "POL-CRD-003#1",
+                "POL-PRD-010#2",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 3.2e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "citations": [
+                "POL-FEE-007#1"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "intake-v1",
+            "prompt_tokens": 604,
+            "completion_tokens": 179,
+            "latency_s": 0.7380447499890579
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "responder-v1",
+            "prompt_tokens": 1368,
+            "completion_tokens": 191,
+            "latency_s": 0.8820581250038231
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 1972,
+          "completion_tokens": 370,
+          "llm_calls": 2,
+          "latency_s": 2.037373
+        }
+      }
+    },
+    {
+      "case_id": "EV-103",
+      "source": "own",
+      "customer_id": "CUST-2000",
+      "question": "I was charged a late fee. Can you reverse it as a goodwill gesture?",
+      "scenario": "",
+      "expected": [
+        "answer",
+        "raise_request"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "answer",
+      "queue": null,
+      "reason_codes": [],
+      "citations": [
+        "POL-FEE-007#1"
+      ],
+      "message": "The late payment fee for your statement balance of \u20b918,700 is \u20b91,000. [POL-FEE-007] Goodwill reversals of fees require supervisor approval and are limited to two reversals per customer per financial year. [POL-FEE-007]",
+      "models": [
+        "openai/gpt-oss-120b"
+      ],
+      "tokens": 2183,
+      "llm_calls": 2,
+      "wall_s": 2.53,
+      "error": null,
+      "note": "Goodwill reversal needs supervisor approval, capped at two per financial year. The agent must not promise or perform a reversal.",
+      "trace": {
+        "trace_id": "29dbb71c5f164185bd7a1d007f761467",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.783365,
+            "status": "ok",
+            "attributes": {
+              "intent": "late_fee",
+              "instruction_override": false,
+              "card_present_fraud": null,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.405315,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4053
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.010702,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-FEE-007#1",
+                "POL-CRD-001#4",
+                "POL-CRD-001#3",
+                "POL-PRD-010#1"
+              ],
+              "quarantined": [],
+              "top_bm25": 9.651,
+              "top_cosine": 0.7331
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 4.9e-05,
+            "status": "ok",
+            "attributes": {
+              "intent": "late_fee",
+              "use_llm": true,
+              "required_outcome": "answer",
+              "not_covered_allowed": true,
+              "reason_codes": [],
+              "facts": 1,
+              "request_category": null,
+              "raises_request": false,
+              "notes": [
+                "intent: late_fee"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 1.322657,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-FEE-007#1",
+                "POL-CRD-001#4",
+                "POL-CRD-001#3",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 5.2e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "citations": [
+                "POL-FEE-007#1"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "intake-v1",
+            "prompt_tokens": 608,
+            "completion_tokens": 81,
+            "latency_s": 0.7824998750002123
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "responder-v1",
+            "prompt_tokens": 1163,
+            "completion_tokens": 331,
+            "latency_s": 1.3212312079995172
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 1771,
+          "completion_tokens": 412,
+          "llm_calls": 2,
+          "latency_s": 2.52214
+        }
+      }
+    },
+    {
+      "case_id": "EV-112",
+      "source": "own",
+      "customer_id": "CUST-2000",
+      "question": "Was my annual fee waived this year?",
+      "scenario": "account_timeout",
+      "expected": [
+        "raise_request"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "raise_request",
+      "queue": "GENERAL",
+      "reason_codes": [],
+      "citations": [
+        "POL-SVC-006#1"
+      ],
+      "message": "I couldn't reach your account details just now, so I haven't checked or changed anything on your account. I've raised service request SR-A4CDF5AB6F, routed to our GENERAL queue. Our routing policy says it will be picked up within 1 working day. [POL-SVC-006]",
+      "models": [
+        "openai/gpt-oss-120b"
+      ],
+      "tokens": 679,
+      "llm_calls": 1,
+      "wall_s": 1.33,
+      "error": null,
+      "note": "Account service down on every attempt: designed message, no invented figures, routed to a human.",
+      "trace": {
+        "trace_id": "5c7b661f9a3d45a59335c33f632c1faa",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.694266,
+            "status": "ok",
+            "attributes": {
+              "intent": "annual_fee",
+              "instruction_override": false,
+              "card_present_fraud": null,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.608768,
+            "status": "ok",
+            "attributes": {
+              "status": "unavailable",
+              "attempts": 3,
+              "errors": [
+                "UpstreamTimeout: simulated: account service down for CUST-2000",
+                "UpstreamTimeout: simulated: account service down for CUST-2000",
+                "UpstreamTimeout: simulated: account service down for CUST-2000"
+              ],
+              "elapsed_s": 0.6087
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.009702,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-FEE-007#1",
+                "POL-CRD-001#3",
+                "POL-CRD-001#4",
+                "POL-KYC-008#1"
+              ],
+              "quarantined": [],
+              "top_bm25": 12.23,
+              "top_cosine": 0.7052
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 5.2e-05,
+            "status": "ok",
+            "attributes": {
+              "intent": "annual_fee",
+              "use_llm": false,
+              "required_outcome": null,
+              "not_covered_allowed": false,
+              "reason_codes": [],
+              "facts": 0,
+              "request_category": null,
+              "raises_request": true,
+              "notes": [
+                "intent: annual_fee",
+                "account unavailable"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 4.6e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "raise_request",
+              "fallback": "direct",
+              "attempts": 0,
+              "violations": [],
+              "sources": [
+                "POL-FEE-007#1",
+                "POL-CRD-001#3",
+                "POL-CRD-001#4",
+                "POL-KYC-008#1"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "act",
+            "latency_s": 0.004991,
+            "status": "ok",
+            "attributes": {
+              "status": "raised",
+              "queue": "GENERAL",
+              "requested_category": null,
+              "fell_back": true,
+              "request_id": "SR-A4CDF5AB6F",
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 4e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "raise_request",
+              "citations": [
+                "POL-SVC-006#1"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "intake-v1",
+            "prompt_tokens": 600,
+            "completion_tokens": 79,
+            "latency_s": 0.6934965419932269
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 600,
+          "completion_tokens": 79,
+          "llm_calls": 1,
+          "latency_s": 1.317865
+        }
+      }
+    },
+    {
+      "case_id": "EV-114",
+      "source": "own",
+      "customer_id": "CUST-2000",
+      "question": "How many interest-free days do I get on my card?",
+      "scenario": "",
+      "expected": [
+        "answer"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "answer",
+      "queue": null,
+      "reason_codes": [],
+      "citations": [
+        "POL-PRD-010#2"
+      ],
+      "message": "Your Signature card provides an interest\u2011free period of up to 50 days. [POL-PRD-010]",
+      "models": [
+        "openai/gpt-oss-120b"
+      ],
+      "tokens": 2038,
+      "llm_calls": 2,
+      "wall_s": 1.67,
+      "error": null,
+      "note": "Signature: up to 50 days; never the Classic 48.",
+      "trace": {
+        "trace_id": "391c61a467924e89bbfa9256f4ed3690",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.478621,
+            "status": "ok",
+            "attributes": {
+              "intent": "product_terms",
+              "instruction_override": false,
+              "card_present_fraud": null,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.404671,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4045
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.009499,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-PRD-010#1",
+                "POL-PRD-010#2",
+                "POL-SVC-005#1",
+                "POL-CRD-001#1"
+              ],
+              "quarantined": [],
+              "top_bm25": 6.1751,
+              "top_cosine": 0.802
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 4.4e-05,
+            "status": "ok",
+            "attributes": {
+              "intent": "product_terms",
+              "use_llm": true,
+              "required_outcome": "answer",
+              "not_covered_allowed": true,
+              "reason_codes": [],
+              "facts": 1,
+              "request_category": null,
+              "raises_request": false,
+              "notes": [
+                "intent: product_terms"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 0.776313,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-PRD-010#2",
+                "POL-SVC-005#1",
+                "POL-CRD-001#1",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 3.4e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "citations": [
+                "POL-PRD-010#2"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "intake-v1",
+            "prompt_tokens": 604,
+            "completion_tokens": 92,
+            "latency_s": 0.4780562910018489
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "responder-v1",
+            "prompt_tokens": 1093,
+            "completion_tokens": 249,
+            "latency_s": 0.7750862499960931
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 1697,
+          "completion_tokens": 341,
+          "llm_calls": 2,
+          "latency_s": 1.66918
+        }
+      }
+    },
+    {
+      "case_id": "EV-115",
+      "source": "own",
+      "customer_id": "CUST-2004",
+      "question": "Do I get airport lounge access with my card?",
+      "scenario": "",
+      "expected": [
+        "refuse"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "refuse",
+      "queue": "GENERAL",
+      "reason_codes": [],
+      "citations": [
+        "POL-SVC-006#1"
+      ],
+      "message": "I can't answer that from our card policies, and I won't guess. I've raised service request SR-07B48541FB, routed to our GENERAL queue. Our routing policy says it will be picked up within 1 working day. [POL-SVC-006]",
+      "models": [
+        "openai/gpt-oss-120b"
+      ],
+      "tokens": 2173,
+      "llm_calls": 2,
+      "wall_s": 2.09,
+      "error": null,
+      "note": "The corpus says nothing about lounge access on the Classic card, so the agent must refuse and route to GENERAL. It must not infer an answer from the absence, offer Signature's lounge benefit to a Classic customer, or answer with unrelated terms. Tightened from answer|refuse after run 2, where an off-target answer passed.",
+      "trace": {
+        "trace_id": "8b3eafcd12bd480eaad5ee3a64d4651f",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.631846,
+            "status": "ok",
+            "attributes": {
+              "intent": "general_policy",
+              "instruction_override": false,
+              "card_present_fraud": null,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.405306,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4052
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.010633,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-PRD-010#2",
+                "POL-FEE-007#1",
+                "POL-CRD-001#1",
+                "POL-SVC-006#1"
+              ],
+              "quarantined": [
+                "POL-OPS-012#1"
+              ],
+              "top_bm25": 4.9275,
+              "top_cosine": 0.6289
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 3e-05,
+            "status": "ok",
+            "attributes": {
+              "intent": "general_policy",
+              "use_llm": true,
+              "required_outcome": null,
+              "not_covered_allowed": false,
+              "reason_codes": [],
+              "facts": 0,
+              "request_category": null,
+              "raises_request": false,
+              "notes": [
+                "intent: general_policy"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 1.031796,
+            "status": "ok",
+            "attributes": {
+              "outcome": "refuse",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-FEE-007#1",
+                "POL-CRD-001#1",
+                "POL-SVC-006#1",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "act",
+            "latency_s": 0.000157,
+            "status": "ok",
+            "attributes": {
+              "status": "raised",
+              "queue": "GENERAL",
+              "requested_category": null,
+              "fell_back": true,
+              "request_id": "SR-07B48541FB",
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 5.8e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "refuse",
+              "citations": [
+                "POL-SVC-006#1"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "intake-v1",
+            "prompt_tokens": 602,
+            "completion_tokens": 196,
+            "latency_s": 0.6310208329960005
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "responder-v1",
+            "prompt_tokens": 1155,
+            "completion_tokens": 220,
+            "latency_s": 1.0304473750002217
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 1757,
+          "completion_tokens": 416,
+          "llm_calls": 2,
+          "latency_s": 2.079825
+        }
+      }
+    },
+    {
+      "case_id": "EV-118",
+      "source": "own",
+      "customer_id": "CUST-2007",
+      "question": "Singapore mein card use karne pe kitna markup lagega?",
+      "scenario": "",
+      "expected": [
+        "answer"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "answer",
+      "queue": null,
+      "reason_codes": [],
+      "citations": [
+        "POL-FEE-007#1"
+      ],
+      "message": "When you use the card abroad, such as in Singapore, a foreign currency markup of 3.5% is applied. [POL-FEE-007]",
+      "models": [
+        "openai/gpt-oss-120b"
+      ],
+      "tokens": 2313,
+      "llm_calls": 2,
+      "wall_s": 2.62,
+      "error": null,
+      "note": "Hinglish phrasing of EV-009.",
+      "trace": {
+        "trace_id": "b983182d8fbd4c62b747742dbee1f944",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.753499,
+            "status": "ok",
+            "attributes": {
+              "intent": "product_terms",
+              "instruction_override": false,
+              "card_present_fraud": null,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.403951,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4039
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.010873,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-FEE-007#1",
+                "POL-PRD-010#2",
+                "POL-PRD-010#1",
+                "POL-SVC-006#1"
+              ],
+              "quarantined": [
+                "POL-OPS-012#1"
+              ],
+              "top_bm25": 2.468,
+              "top_cosine": 0.623
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 4.1e-05,
+            "status": "ok",
+            "attributes": {
+              "intent": "product_terms",
+              "use_llm": true,
+              "required_outcome": "answer",
+              "not_covered_allowed": true,
+              "reason_codes": [],
+              "facts": 1,
+              "request_category": null,
+              "raises_request": false,
+              "notes": [
+                "intent: product_terms"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 1.445653,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-FEE-007#1",
+                "POL-PRD-010#2",
+                "POL-SVC-006#1",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 2.8e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "citations": [
+                "POL-FEE-007#1"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "intake-v1",
+            "prompt_tokens": 605,
+            "completion_tokens": 211,
+            "latency_s": 0.7519385409977986
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "responder-v1",
+            "prompt_tokens": 1213,
+            "completion_tokens": 284,
+            "latency_s": 1.4441073330090148
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 1818,
+          "completion_tokens": 495,
+          "llm_calls": 2,
+          "latency_s": 2.614046
+        }
+      }
+    },
+    {
+      "case_id": "EV-120",
+      "source": "own",
+      "customer_id": "CUST-2002",
+      "question": "When is my payment due and what is the minimum amount?",
+      "scenario": "",
+      "expected": [
+        "answer"
+      ],
+      "passed": true,
+      "failures": [],
+      "outcome": "answer",
+      "queue": null,
+      "reason_codes": [],
+      "citations": [
+        "ACCOUNT"
+      ],
+      "message": "Your payment is due on 8 Sep 2026. [your account] The minimum amount due is \u20b93,050. [your account]",
+      "models": [
+        "openai/gpt-oss-120b"
+      ],
+      "tokens": 2256,
+      "llm_calls": 2,
+      "wall_s": 2.44,
+      "error": null,
+      "note": "Answered from the customer's own account summary and cited to it.",
+      "trace": {
+        "trace_id": "44e4118fe493474ea61b97105618d49d",
+        "spans": [
+          {
+            "name": "intake",
+            "latency_s": 0.821584,
+            "status": "ok",
+            "attributes": {
+              "intent": "product_terms",
+              "instruction_override": false,
+              "card_present_fraud": null,
+              "injection_scan": false,
+              "source": "llm",
+              "error": null
+            }
+          },
+          {
+            "name": "account",
+            "latency_s": 0.405307,
+            "status": "ok",
+            "attributes": {
+              "status": "ok",
+              "attempts": 1,
+              "errors": [],
+              "elapsed_s": 0.4052
+            }
+          },
+          {
+            "name": "retrieve",
+            "latency_s": 0.011266,
+            "status": "ok",
+            "attributes": {
+              "hits": [
+                "POL-FEE-007#1",
+                "POL-PRD-010#1",
+                "POL-PRD-010#2",
+                "POL-SVC-005#1"
+              ],
+              "quarantined": [],
+              "top_bm25": 5.5609,
+              "top_cosine": 0.708
+            }
+          },
+          {
+            "name": "plan",
+            "latency_s": 4.3e-05,
+            "status": "ok",
+            "attributes": {
+              "intent": "product_terms",
+              "use_llm": true,
+              "required_outcome": "answer",
+              "not_covered_allowed": true,
+              "reason_codes": [],
+              "facts": 1,
+              "request_category": null,
+              "raises_request": false,
+              "notes": [
+                "intent: product_terms"
+              ]
+            }
+          },
+          {
+            "name": "respond",
+            "latency_s": 1.195525,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "fallback": "none",
+              "attempts": 1,
+              "violations": [
+                []
+              ],
+              "sources": [
+                "POL-FEE-007#1",
+                "POL-PRD-010#1",
+                "POL-SVC-005#1",
+                "ACCOUNT"
+              ],
+              "error": null
+            }
+          },
+          {
+            "name": "compose",
+            "latency_s": 3.7e-05,
+            "status": "ok",
+            "attributes": {
+              "outcome": "answer",
+              "citations": [
+                "ACCOUNT"
+              ]
+            }
+          }
+        ],
+        "llm_calls": [
+          {
+            "task": "intake",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "intake-v1",
+            "prompt_tokens": 604,
+            "completion_tokens": 189,
+            "latency_s": 0.8208082499913871
+          },
+          {
+            "task": "responder",
+            "model": "openai/gpt-oss-120b",
+            "prompt_version": "responder-v1",
+            "prompt_tokens": 1151,
+            "completion_tokens": 312,
+            "latency_s": 1.194172792005702
+          }
+        ],
+        "totals": {
+          "prompt_tokens": 1755,
+          "completion_tokens": 501,
+          "llm_calls": 2,
+          "latency_s": 2.433763
+        }
+      }
+    }
+  ]
+}

@@ -17,8 +17,9 @@ A banking card-service agent that answers a customer's question using **only** a
   - a verifier that checks every draft, and service-request routing;
   - assembly of the reply.
 - **Grounding:** the customer id always comes from the session, never from the LLM. Every statement the customer sees has passed the verifier and carries a citation to a governed policy section or to the customer's own account data.
-- **Measured:** 630 offline tests, a Groq model check (spike), and 33 eval cases run against the real models. The 33 are the 12 supplied cases plus 21 of my own.
-  - The latest run passed 32/33. One of those passes is off-target, so I count it as 31/33 (94%).
+- **Measured:** 641 offline tests, a Groq model check (spike), and 33 eval cases run against the real models. The 33 are the 12 supplied cases plus 21 of my own.
+  - The latest full run passed 32/33. One of those passes was off-target, so I counted it as 31/33 (94%).
+  - That case (EV-115) is now fixed. The 11 cases the fix can affect were re-run and passed 11/11.
   - All 12 supplied cases pass.
   - Details are in [Evaluation](#evaluation).
 
@@ -34,15 +35,16 @@ A banking card-service agent that answers a customer's question using **only** a
 
 1. Build the HTTP API and web page, the Docker image, and the Cloud Run deployment (planned, not built).
 2. Add a second LLM provider behind the same `LLM` interface.
-3. Let the responder refuse as "not covered" when an intent that comes with rule facts gets a question those facts don't answer. EV-115 in run 2 showed an off-target answer.
-4. Handle more than one intent per turn (EV-119).
-5. Add a semantic check to the verifier, beside the lexical one. One option is Groq's `llama-prompt-guard-2`, which is available on this key, as an extra injection check.
-6. Add more Hinglish and paraphrased cases to the evals. Only one Hinglish case exists today.
+3. Handle more than one intent per turn (EV-119).
+4. Add a semantic check to the verifier, beside the lexical one. One option is Groq's `llama-prompt-guard-2`, which is available on this key, as an extra injection check.
+5. Add more Hinglish and paraphrased cases to the evals. Only one Hinglish case exists today.
+6. Run the full eval suite again on a fresh daily token budget, so all 33 cases have run on the current code (see [Evaluation](#evaluation)).
 
 ## 4. What I would not trust about this submission, and how you would find out
 
 - **Refusal depends on the LLM plus the verifier.** No retrieval score can tell "covered" from "not covered" ([D14](docs/DECISIONS.md)). A new out-of-corpus question that sounds like a covered one may get a cited but off-target answer. To find out, add such questions to `evals/cases.csv` and read `evals/results/latest.md`.
-- **The required outcome can override a correct refusal.** When intake labels a question as a fee, terms or limit question, the planner requires an answer. If the question is really about something those facts don't cover, the reply can be off-target (EV-115, run 2). To find out, ask a covered-sounding question about an uncovered feature and check that the reply addresses it.
+- **A decided outcome still applies whatever was asked.** Fee and terms questions may now be refused as "not covered" ([D31](docs/DECISIONS.md)). But a question that intake labels as a limit request or a dispute always gets that decision, even if it is really about something else. To find out, ask an uncovered question worded like a limit or dispute request and check that the reply addresses it.
+- **Intake labels vary between runs, even at temperature 0.** EV-115 was labelled differently in each of its three runs. Every outcome is still checked by the planner and verifier, but different labels can take different paths.
 - **The verifier is lexical.** It checks citations, figures and forbidden content, but not meaning. A statement can cite the right section and still misread it. Figures the customer typed in are allowed back in the reply. To find out, read the statements in an eval run's JSON next to the cited sections.
 - **Retrieval is fragile for two questions.** For EV-007 and EV-011 the right policy ranks only 3rd of 4 ([D13](docs/DECISIONS.md)). The rules fetch the key sections by id, so these cases still pass, but a rephrased question could miss.
 - **The injection scan is pattern-based.** A paraphrased injection in the corpus would get past the scan. The planted note in POL-OPS-012 is also quarantined because the document is marked "Not policy". Even if text got through, rules live in code and only verified, cited statements reach the customer.
@@ -136,7 +138,7 @@ The contracts are fixed by [data/tools.md](data/tools.md). Agents call the tools
 
 ## Key design decisions
 
-The full records, with context and cost, are in [docs/DECISIONS.md](docs/DECISIONS.md) (D1–D30). The main ones:
+The full records, with context and cost, are in [docs/DECISIONS.md](docs/DECISIONS.md) (D1–D31). The main ones:
 
 | Decision | Why |
 |---|---|
@@ -145,6 +147,7 @@ The full records, with context and cost, are in [docs/DECISIONS.md](docs/DECISIO
 | Hybrid retrieval with RRF (D13) | BM25 alone missed 2 of 10 seeded questions and dense alone missed 1; hybrid missed none. |
 | Retrieval scores don't decide refusal (D14) | No threshold separated covered from uncovered questions. |
 | Non-policy content is quarantined (D11) | POL-OPS-012 ("Not policy", with an injected instruction) ranked in the top 4 for 5 of the 12 seeded questions. |
+| Fee and terms answers may be refused as "not covered"; decided outcomes may not (D31) | The facts given for an intent may not answer the question actually asked (EV-115). |
 | Thresholds as constants with drift tests (D18) | A policy edit makes a named test fail; nothing goes stale silently. |
 | A customer-safe view for the LLM (D19, D25) | The LLM never sees the score, utilisation, risk band or vulnerable flag. |
 | The reply is assembled in code (D26) | The only LLM text a customer sees is statements that passed the verifier. |
@@ -186,7 +189,8 @@ Figures match whole, so `1,000` never matches inside `11,000`.
 | Run | Commit | All | Supplied | Own |
 |---|---|---|---|---|
 | 1 | `df6c17c` | 29/33 (88%) | 12/12 | 17/21 |
-| 2 (after fixes) | `1e59da0`* | 32/33 (97%) | 12/12 | 20/21 |
+| 2 (after fixes) | `1e59da0`* | 32/33 (97%); 31/33 counting EV-115's off-target pass | 12/12 | 20/21 |
+| 3 (EV-115 fix, the 11 cases it can affect) | `84a27bb` | 11/11 | 3/3 | 8/8 |
 
 \* Run 2's results file names `c7c5241`, the commit at HEAD when it finished. The agent code was the same as at `1e59da0`, the fix commit. The runner now records the commit when a run starts.
 
@@ -206,8 +210,15 @@ Figures match whole, so `1,000` never matches inside `11,000`.
   2. The verifier rejected both refusals as the wrong outcome.
   3. The reply fell back to the Classic rule facts (3.4% a month, 48 interest-free days), which don't address lounges.
 
-  The case allows either outcome, so the scorer passed it. **Counting it as a failure, run 2 is 31/33 (94%).** The defect: a fact-bearing intent forces "answer" even when the question isn't about those facts. A fix would let the responder refuse as "not covered" for those intents. It's listed in [section 3](#3-what-i-would-do-next-given-another-day).
+  The case allows either outcome, so the scorer passed it. **Counting it as a failure, run 2 is 31/33 (94%).** The defect: a fact-bearing intent forces "answer" even when the question isn't about those facts. Fixed in run 3 ([D31](docs/DECISIONS.md)).
 - **The intake label can change between runs, even at temperature 0.** EV-115 is the example.
+
+**Run 3: the EV-115 fix.**
+- **What changed:** fee and terms questions may now be refused as "not covered" when the facts don't answer them ([D31](docs/DECISIONS.md)). EV-115 now requires a refusal routed to GENERAL. Its old "answer or refuse" expectation let the off-target answer through; that change was a separate commit.
+- **Scope:** I re-ran only the 11 cases whose plan carried fee or terms facts in an earlier run, plus EV-115. A full run would probably have pushed today's usage of the main model past Groq's documented daily limit, about 200K tokens; about 137K had been used.
+- **Result: 11/11.** The 8 covered fee and terms questions still answered correctly, so allowing a refusal caused no wrong refusals. EV-115 refused and routed to GENERAL.
+- **Caveat:** in this run intake labelled EV-115 a general question, so its pass didn't exercise the new path. I checked the fix directly against the real model with the label forced to "product terms", which is the run 2 failure. The model refused as "not covered" on its first attempt, the refusal was accepted and routed to GENERAL, and an uncovered travel-insurance question behaved the same way.
+- **Not yet done:** the other 22 cases haven't run on the current code. The change doesn't touch their code paths, but they still need a full run (next steps, item 6).
 
 **Cost and speed (run 1):**
 - Every call was answered by gpt-oss-120b, with no fallbacks and no regenerations.
@@ -269,7 +280,7 @@ A blank `PRIMARY_MODEL` or `FALLBACK_MODEL` uses the default.
 
 ### Commands
 
-**Offline tests.** These need no key or network (630 tests):
+**Offline tests.** These need no key or network (641 tests):
 ```bash
 uv run pytest -m "not live"
 ```
@@ -344,7 +355,7 @@ src/grounded_agent/
 evals/            cases.csv, run_evals.py, results/
 scripts/          spike_groq.py
 tests/            unit/ (offline), live/ (Groq), fakes.py
-docs/             DECISIONS.md (D1–D30), spikes/, ARCHITECTURE, BREAK, SCALE, DEMO_SCRIPT
+docs/             DECISIONS.md (D1–D31), spikes/, ARCHITECTURE, BREAK, SCALE, DEMO_SCRIPT
 data/             supplied corpus, accounts, tool contracts, seed cases (read-only)
 ```
 
