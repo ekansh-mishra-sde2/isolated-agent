@@ -244,6 +244,15 @@ def test_the_client_is_built_from_the_environment_without_calling_groq():
     assert "gsk_test" not in repr(llm)
 
 
+def test_the_production_client_uses_strict_mode():
+    """The spike (D6) showed both default models accept strict json_schema, which
+    guarantees schema-shaped replies by constrained decoding."""
+    client = FakeGroq(model_primary=[completion(GOOD, PRIMARY)])
+    env = {"GROQ_API_KEY": "gsk_test", "PRIMARY_MODEL": PRIMARY, "FALLBACK_MODEL": FALLBACK}
+    groq_llm_from_env(env, client=client).complete(REQUEST)
+    assert client.calls[0]["response_format"]["json_schema"]["strict"] is True
+
+
 def test_load_env_file_never_overrides_real_environment(tmp_path, monkeypatch):
     env_file = tmp_path / ".env"
     env_file.write_text("AS_OF_DATE=2030-01-01\nSOME_NEW_SETTING=from-file\n")
