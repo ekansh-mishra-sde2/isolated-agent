@@ -23,7 +23,7 @@ from grounded_agent.agents.evidence import Evidence
 from grounded_agent.policy.account import Account
 from grounded_agent.retrieval.injection import looks_like_instructions
 from grounded_agent.schemas import ResponderDraft, Statement
-from grounded_agent.textmatch import contains
+from grounded_agent.textmatch import contains, number_words
 
 # Violation codes: stable identifiers for traces and eval reports.
 SCHEMA = "schema"
@@ -96,12 +96,16 @@ def _value(match: re.Match[str]) -> Decimal:
 
 
 def _figures(text: str) -> dict[Decimal, str]:
-    """Figures stated in a draft, keyed by value, with the text as written."""
-    return {_value(m): m.group(0) for m in _FIGURE.finditer(text)}
+    """Figures stated in a draft, keyed by value, with the text as written. Numbers in words
+    count too, so "within three working days" is checked like "within 3 working days"."""
+    figures = {Decimal(value): written for value, written in number_words(text)}
+    figures.update({_value(m): m.group(0) for m in _FIGURE.finditer(text)})
+    return figures
 
 
 def _all_numbers(text: str) -> set[Decimal]:
-    return {_value(m) for m in _ANY_NUMBER.finditer(text)}
+    words = {Decimal(value) for value, _ in number_words(text)}
+    return words | {_value(m) for m in _ANY_NUMBER.finditer(text)}
 
 
 # --- wording checks ---------------------------------------------------------------------
