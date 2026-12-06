@@ -127,3 +127,21 @@ def test_the_generator_lets_an_unavailable_llm_propagate(fee_evidence):
     generate = make_generator(FakeLLM(responder=[LLMUnavailable("down")]), fee_evidence)
     with pytest.raises(LLMUnavailable):
         generate(())
+
+
+def test_the_request_offers_not_covered_when_the_plan_allows_it(corpus):
+    from datetime import date
+
+    from grounded_agent.agents.evidence import build_evidence
+
+    evidence = build_evidence(
+        corpus,
+        question="Do I get airport lounge access?",
+        as_of=date(2026, 12, 4),
+        required_outcome="answer",
+        not_covered_allowed=True,
+    )
+    user = build_responder_request(evidence).user
+    line = next(line for line in user.splitlines() if line.startswith("Required outcome:"))
+    assert line.startswith("Required outcome: answer, or refuse")
+    assert "not_covered" in line

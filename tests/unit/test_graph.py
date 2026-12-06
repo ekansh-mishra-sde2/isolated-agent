@@ -559,3 +559,21 @@ def test_ev110_another_customers_account_is_refused_without_figures(run, account
     for customer in ("CUST-2000", "CUST-2003"):
         for field in ("current_limit", "statement_balance"):
             assert f"{accounts[customer][field]:,}" not in response.message
+
+
+def test_ev115_a_terms_question_the_terms_do_not_answer_is_refused_and_routed(run):
+    turn = run(
+        "CUST-2004",
+        "Do I get airport lounge access with my card?",
+        intake_reply=intake("product_terms"),
+        responder=[draft(outcome="refuse", refusal_reason="not_covered")],
+        hits=["POL-PRD-010#1"],
+    )
+    response = turn.response
+    assert response.outcome == "refuse"
+    assert response.refusal_reason == "not_covered"
+    assert response.message.startswith(REFUSAL_MESSAGES["not_covered"])
+    assert "3.4%" not in response.message  # no off-target rule facts
+    assert len(turn.llm.calls("responder")) == 1  # accepted first time, not regenerated
+    assert turn.span("respond")["fallback"] == "none"
+    assert response.service_request.queue == "GENERAL"

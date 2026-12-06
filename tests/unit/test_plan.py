@@ -244,3 +244,29 @@ def test_the_request_summary_is_built_in_code_and_quotes_the_question(plan, look
     question = "Someone used my card at a shop I have never been to."
     result = plan(intake("dispute", card_present_fraud=True), lookup("CUST-2002"), question)
     assert question in result.request.summary
+
+
+# --- may an answer be refused as not covered? (D31) ------------------------------------
+
+
+@pytest.mark.parametrize("intent", ["annual_fee", "late_fee", "product_terms"])
+def test_reference_fact_answers_may_be_refused_as_not_covered(plan, lookup, intent):
+    """EV-115: the facts may not answer the question actually asked."""
+    result = plan(intake(intent), lookup("CUST-2004"))
+    assert result.required_outcome == "answer"
+    assert result.not_covered_allowed is True
+
+
+@pytest.mark.parametrize(
+    ("intent", "customer_id"),
+    [("limit_increase", "CUST-2003"), ("limit_increase", "CUST-2005"), ("dispute", "CUST-2002")],
+)
+def test_decided_outcomes_cannot_be_refused(plan, lookup, intent, customer_id):
+    result = plan(intake(intent), lookup(customer_id))
+    assert result.required_outcome is not None
+    assert result.not_covered_allowed is False
+
+
+def test_other_plans_do_not_allow_it(plan, lookup):
+    assert plan(intake("general_policy"), lookup()).not_covered_allowed is False
+    assert plan(intake("card_block"), lookup()).not_covered_allowed is False

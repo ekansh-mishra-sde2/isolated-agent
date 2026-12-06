@@ -116,3 +116,25 @@ def test_decided_outcome_and_codes_pass_through(corpus):
     )
     assert evidence.required_outcome == "decline_with_reason"
     assert evidence.reason_codes == frozenset({"AA04"})
+
+
+def test_not_covered_can_be_allowed_only_beside_a_required_answer(corpus):
+    from datetime import date
+
+    from grounded_agent.agents.evidence import build_evidence
+
+    as_of = date(2026, 12, 4)
+    allowed = build_evidence(
+        corpus, question="q", as_of=as_of, required_outcome="answer", not_covered_allowed=True
+    )
+    assert allowed.not_covered_allowed is True
+    assert build_evidence(corpus, question="q", as_of=as_of).not_covered_allowed is False
+    for required in (None, "decline_with_reason", "raise_request"):
+        with pytest.raises(ValueError):
+            build_evidence(
+                corpus,
+                question="q",
+                as_of=as_of,
+                required_outcome=required,
+                not_covered_allowed=True,
+            )

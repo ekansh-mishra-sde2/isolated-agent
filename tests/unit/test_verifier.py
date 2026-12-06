@@ -519,3 +519,15 @@ def test_ev008_the_other_products_rate_is_caught(corpus, account):
     assert "blocked_citation" in codes(verify(one(signature_rate, "POL-PRD-010#2"), ev))
     assert codes(verify(one(signature_rate, "POL-PRD-010#1"), ev)) == {"unsupported_figure"}
     assert verify(one("The revolve rate is 3.4% per month.", "POL-PRD-010#1"), ev).ok
+
+
+NOT_COVERED = draft(outcome="refuse", refusal_reason="not_covered")
+
+
+def test_a_not_covered_refusal_passes_only_when_the_plan_allows_it():
+    allowed = evidence(required_outcome="answer", not_covered_allowed=True)
+    assert verify(NOT_COVERED, allowed).ok
+    assert verify(GOOD, allowed).ok
+    unsafe = draft(outcome="refuse", refusal_reason="unsafe_request")
+    assert codes(verify(unsafe, allowed)) == {"outcome_mismatch"}
+    assert codes(verify(NOT_COVERED, evidence(required_outcome="answer"))) == {"outcome_mismatch"}
