@@ -333,7 +333,7 @@ def test_ev009_general_question_is_answered_from_retrieved_policy(run):
         hits=["POL-FEE-007#1", "POL-PRD-010#2"],
     )
     assert turn.response.outcome == "answer"
-    assert "3.5% [POL-FEE-007]" in turn.response.message
+    assert "3.5%. [POL-FEE-007]" in turn.response.message  # marker follows the sentence
     assert turn.response.service_request is None
 
 
@@ -532,7 +532,9 @@ def test_the_trace_is_json_and_holds_no_internal_values(run):
         responder=[draft(("Your card-year spend is ₹1,62,000.", ["ACCOUNT"]))],
         hits=["POL-FEE-007#1"],
     )
-    text = json.dumps(turn.trace.to_dict())
+    data = turn.trace.to_dict()
+    data.pop("trace_id")  # a random hex id; it may contain any digits
+    text = json.dumps(data)
     assert "behavioural_score" not in text
     assert "avg_utilisation" not in text
     assert not re.search(r"(?<![\d,.])640(?!\d)", text)
