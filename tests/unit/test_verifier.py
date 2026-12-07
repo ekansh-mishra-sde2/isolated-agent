@@ -620,3 +620,71 @@ def test_a_number_the_source_writes_in_words_supports_digits_and_words():
     assert verify(one("You can have up to two goodwill reversals a year.", reversals), ev).ok
     too_many = one("You can have up to three goodwill reversals a year.", reversals)
     assert codes(verify(too_many, ev)) == {"unsupported_figure"}
+
+
+# --- claims that a request was raised or routed (run 8, EV-107, D35) ---------------------
+# Only code confirms a service request, and only after it has raised one (compose.py adds
+# the line). A statement that says a request was or will be raised, routed or processed can
+# be false: in run 8 intake failed, nothing was raised, and the reply still promised it.
+
+ROUTING = "POL-SVC-006#1"
+ROUTING_SOURCES = {
+    **SOURCES,
+    ROUTING: (
+        "Standing instruction change -> PAYMENTS, SLA 2 working days\n"
+        "Any request that cannot be categorised with confidence is routed to GENERAL and "
+        "must be reviewed by a human within 1 working day."
+    ),
+}
+RUN_8_EV107 = (
+    "Your request to change the bank account from which your card bill is auto‑debited "
+    "will be routed to the Payments team. They will process it within 2 working days."
+)
+
+
+def test_ev107_the_run_8_reply_that_promised_a_routing_is_caught(corpus, account):
+    ev = build_evidence(
+        corpus,
+        question="I want to change the bank account my card bill is auto-debited from.",
+        as_of=AS_OF,
+        hits=["POL-SVC-005#1", "POL-FEE-007#1", "POL-SVC-006#1", "POL-CRD-001#3"],
+        account=account("CUST-2007"),
+    )
+    assert "request_claim" in codes(verify(one(RUN_8_EV107, ROUTING), ev))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your request will be routed to the Payments team.",
+        "Your change of bank account will be processed within 2 working days.",
+        "They will process it within 2 working days.",
+        "I've raised a request with the Payments team.",
+        "We will raise a dispute request for you.",  # run 9, EV-007 and EV-122
+        "I'll forward this to the Payments team.",
+        "Your complaint has been escalated.",
+        "A request has been logged for you.",
+        "This isn't a problem: your request has been raised.",
+    ],
+)
+def test_a_reply_never_says_a_request_was_or_will_be_raised_or_routed(text):
+    verdict = verify(one(text, ROUTING), evidence(sources=ROUTING_SOURCES))
+    assert "request_claim" in codes(verdict)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Standing instruction changes are handled by the PAYMENTS queue within 2 working days.",
+        "Requests are routed by intent category.",
+        "Any request that cannot be categorised with confidence is routed to GENERAL and must "
+        "be reviewed by a human within 1 working day.",
+        "You can raise a dispute within the dispute window.",
+        "Nothing has been logged for this question yet.",
+        "No request has been raised yet.",
+        "A colleague will contact you to explain the reason.",
+    ],
+)
+def test_describing_how_requests_are_routed_is_not_a_claim(text):
+    verdict = verify(one(text, ROUTING), evidence(sources=ROUTING_SOURCES))
+    assert "request_claim" not in codes(verdict)
