@@ -61,6 +61,14 @@ def test_returns_a_copy_so_callers_cannot_corrupt_the_store(data_dir, accounts):
     assert again["current_limit"] == accounts["CUST-2000"]["current_limit"]
 
 
+def test_customer_ids_lists_every_id_without_latency_or_failures(data_dir, accounts):
+    """For the demo page's picker: ids only, and not simulated as slow or flaky."""
+    sleep = RecordingSleep()
+    svc = make_service(data_dir, failure_rate=1.0, sleep=sleep)
+    assert svc.customer_ids() == sorted(accounts)
+    assert sleep.calls == []
+
+
 # --- unknown customer -------------------------------------------------------------------
 
 

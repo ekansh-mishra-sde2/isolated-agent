@@ -1,0 +1,22 @@
+# Render Blueprint: the app as one free Docker web service, built from ./Dockerfile.
+# Free instances have 0.1 CPU and 512 MB RAM and sleep after 15 minutes without traffic;
+# the first request after that waits about a minute while the service wakes.
+# In the Render dashboard: New > Blueprint > pick this repository. Render asks for the
+# values marked `sync: false`; nothing secret is stored in this file.
+
+services:
+  - type: web
+    name: grounded-card-agent
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: DEMO_TOKEN # optional: leave blank for an open demo, which the rate limits still guard
+        sync: false
+      - key: PORT
+        value: "10000"
+      - key: AS_OF_DATE
+        value: "2026-12-04"

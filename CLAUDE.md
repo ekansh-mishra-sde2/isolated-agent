@@ -14,6 +14,7 @@ every factual claim, refuse and route when the corpus is silent, and handle a fl
 - Lint / format: `uv run ruff check . && uv run ruff format --check .`
 - Evals: `uv run python evals/run_evals.py` (needs `GROQ_API_KEY`)
 - API locally: `uv run uvicorn api.main:app --reload`
+- Whole app in Docker (same image a host runs): `docker compose up --build`, then http://localhost:8000
 
 ## Layout
 - `src/grounded_agent/tools/` — the two supplied tools. Contracts in `data/tools.md` are fixed.

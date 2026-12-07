@@ -1,8 +1,9 @@
 # Grounded Card-Service Agent
 
-> **Status (6 Dec 2026).**
-> - **Built and tested:** the agent pipeline, the Groq client, and the eval suite run against the real models.
-> - **Not built yet:** the HTTP API, the web page, the Docker image, the Cloud Run deployment and the demo video. Those sections say so.
+> **Status (7 Dec 2026).**
+> - **Built and tested:** the agent pipeline, the Groq client, the eval suite run against the real models, the HTTP API and demo page, and the Docker image with `docker compose up`.
+> - **Ready but not deployed yet:** a free Render deployment (`render.yaml`); see [Run it on the web for free](#run-it-on-the-web-for-free).
+> - **Not done yet:** the demo video.
 >
 > Every result quoted here comes from a run that is committed in this repo.
 
@@ -17,19 +18,24 @@ A banking card-service agent that answers a customer's question using **only** a
   - a verifier that checks every draft, and service-request routing;
   - assembly of the reply.
 - **Grounding:** the customer id always comes from the session, never from the LLM. Every statement the customer sees has passed the verifier and carries a citation to a governed policy section or to the customer's own account data.
-- **Measured:** 682 offline tests, a Groq model check (spike), and 35 eval cases run against the real models. The 35 are the 12 supplied cases plus 23 of my own.
-  - The latest full run (run 5) scored **32/35**. All 12 supplied cases pass.
+- **Measured:** 715 offline tests, a Groq model check (spike), and 35 eval cases run against the real models. The 35 are the 12 supplied cases plus 23 of my own.
+  - Run 5 scored **32/35**. All 12 supplied cases pass.
   - Two of its failures were errors in my checks, not in the agent (EV-101, EV-102). The checks were fixed in separate commits, and the same saved replies re-score **34/35**. The one real failure is the known two-question gap (EV-119).
   - I read every reply. Run 5 is the first run after fixing the two weak replies that run 4 found:
     - EV-006 now keeps "your account is not frozen";
     - EV-108 no longer opens a dispute request for a question.
   - Reading the replies also turned up a misleading dispute-timeline sentence and a verifier gap for numbers written as words ("five working days"). Both are fixed; see [Evaluation](#evaluation).
   - An earlier run hid an off-target pass (EV-115). It has been fixed and the case tightened.
-  - **Run 8, the first full run on the current code, scored 33/35**, with all 12 supplied cases passing. gpt-oss-120b hit its daily limit at the sixth case, so the fallback, gpt-oss-20b, answered 44 of the 57 calls. That makes it a test of the fallback chain under load rather than a like-for-like comparison with run 5.
+  - **Run 8, the first full run on responder-v3, scored 33/35**, with all 12 supplied cases passing. gpt-oss-120b hit its daily limit at the sixth case, so the fallback, gpt-oss-20b, answered 44 of the 57 calls. That makes it a test of the fallback chain under load rather than a like-for-like comparison with run 5.
   - **Run 8 found an open defect (EV-107):**
     - On some questions gpt-oss-20b writes its reasoning instead of JSON. With the main model rate-limited, intake then gets no label, and the turn runs as an open question.
     - The reply told the customer their request "will be routed to the Payments team", but no request was raised.
-    - The verifier's commitment check doesn't cover claims about routing. This is not fixed yet; see [Evaluation](#evaluation).
+    - The verifier's commitment check didn't cover claims about routing.
+    - **Fixed:** the verifier now rejects claims that a request was raised or routed, and a turn intake can't label goes to GENERAL with no LLM answer ([D37](docs/DECISIONS.md)).
+  - **Run 10, the first full run on the fixed code, scored 34/35**, with every call on gpt-oss-120b. All 12 supplied cases pass, and the only failure is the known two-question gap (EV-119) ([D38](docs/DECISIONS.md)).
+  - **Run 11, on the same code minutes later, scored 32/35.** gpt-oss-120b ran out of its daily token limit near the end:
+    - EV-119 and EV-120 got no intake label, so both went to a human as designed. Nothing was invented, but EV-120 went unanswered, and EV-119's lost card went to the GENERAL queue instead of CARDS_URGENT.
+    - EV-005 failed only on a scorer miss: the scorer doesn't read "1.25x" as "1.25".
 
 ## 2. What I deliberately did not build, and why
 
@@ -41,11 +47,12 @@ A banking card-service agent that answers a customer's question using **only** a
 
 ## 3. What I would do next, given another day
 
-1. Build the HTTP API and web page, the Docker image, and the Cloud Run deployment (planned, not built).
-2. Fix the EV-107 failure path found in run 8 ([D35](docs/DECISIONS.md)):
-   - make the verifier reject any statement that claims a request was raised or routed;
+1. Deploy the image to Render's free tier (`render.yaml` is ready), and bake the corpus vectors into the image so a cold start on 0.1 CPU drops below the measured 45 s ([D39](docs/DECISIONS.md)).
+2. Finish the EV-107 failure path found in run 8 ([D35](docs/DECISIONS.md)). Request claims and unlabelled turns are fixed ([D37](docs/DECISIONS.md)), and the fix held in runs 10 and 11 ([D38](docs/DECISIONS.md)). Still to do:
    - record Groq's nested error code in the trace;
-   - stop intake on the fallback model losing its label.
+   - stop intake on the fallback model losing its label, so fewer turns need a human;
+   - decide whether a lost or stolen card should keep its urgency when intake fails. In run 11, EV-119's lost card went to GENERAL (1 working day) instead of CARDS_URGENT (4 hours);
+   - make the scorer read "1.25x" as "1.25" (EV-005 in run 11), in its own test-first commit.
 3. Add a second LLM provider behind the same `LLM` interface.
 4. Handle more than one intent per turn (EV-119).
 5. Add a semantic check to the verifier, beside the lexical one. One option is Groq's `llama-prompt-guard-2`, which is available on this key, as an extra injection check.
@@ -58,7 +65,7 @@ A banking card-service agent that answers a customer's question using **only** a
 - **Refusal depends on the LLM plus the verifier.** No retrieval score can tell "covered" from "not covered" ([D14](docs/DECISIONS.md)). A new out-of-corpus question that sounds like a covered one may get a cited but off-target answer. To find out, add such questions to `evals/cases.csv` and read `evals/results/latest.md`.
 - **A decided outcome still applies whatever was asked.** Fee and terms questions may now be refused as "not covered" ([D31](docs/DECISIONS.md)). But a question that intake labels as a limit request or a dispute always gets that decision, even if it is really about something else. To find out, ask an uncovered question worded like a limit or dispute request and check that the reply addresses it.
 - **Intake labels vary between runs, even at temperature 0.** EV-115 was labelled differently in each of its three runs. Every outcome is still checked by the planner and verifier, but different labels can take different paths.
-- **When the main model is rate-limited, some questions lose their intake label.** For EV-107 and EV-115, gpt-oss-20b writes its reasoning instead of JSON every time, and the turn then runs as an open question. In run 8 this produced a reply that promised a routing that never happened ([D35](docs/DECISIONS.md)). To find out, set `PRIMARY_MODEL=openai/gpt-oss-20b`, run the evals, and look for `"source": "default"` in the intake spans.
+- **When the main model is rate-limited, some questions lose their intake label.** For EV-107 and EV-115, gpt-oss-20b writes its reasoning instead of JSON every time. In run 8 the turn then ran as an open question, and the reply promised a routing that never happened ([D35](docs/DECISIONS.md)). Such a turn now goes to a human with no answer ([D37](docs/DECISIONS.md)): safe, but the customer waits for a colleague. In run 11 this happened to EV-119 and EV-120, and a lost-card report went to GENERAL (1 working day) instead of CARDS_URGENT (4 hours) ([D38](docs/DECISIONS.md)). To find out, set `PRIMARY_MODEL=openai/gpt-oss-20b`, run the evals, and look for `"source": "default"` in the intake spans.
 - **A reply can still leave out part of most rule facts.** The verifier enforces only the key points a fact marks, and today only the re-KYC fact marks any ("not frozen", "limit unaffected"; [D32](docs/DECISIONS.md)). Other facts can be restated partially. The check is also lexical: it proves a wording is there, not that its sentence is right. To find out, compare each reply with the `facts` the plan produced, which are in the trace.
 - **Whether a dispute request is raised depends on an intake label.** A question about how disputes work is answered without a request; a reported transaction, or an unclear message, gets one ([D33](docs/DECISIONS.md)). If intake labels a real report as a question, no request is raised. To find out, run reworded fraud reports through the evals and check that each is routed to DISPUTES.
 - **The verifier is lexical.** It checks citations, figures and forbidden content, but not meaning. A statement can cite the right section and still misread it. Figures the customer typed in are allowed back in the reply. Numbers in words are checked only up to ninety-nine ([D34](docs/DECISIONS.md)). To find out, read the statements in an eval run's JSON next to the cited sections.
@@ -216,6 +223,9 @@ Figures match whole, so `1,000` never matches inside `11,000`.
 | 6 (dispute wording fix, 7 cases) | `65dc006` | 6/7 (7/7 re-scored after the number-word fix) | 0/1 (1/1) | 6/6 |
 | 7 (responder-v3, 6 cases, mostly on the fallback model) | `b645876` | 6/6 | 3/3 | 3/3 |
 | **8 (full, 35 cases; 44 of 57 calls on the fallback model)** | `333f218` | **33/35 (94%)** | **12/12** | **21/23** |
+| 9 (full, 35 cases, every call on gpt-oss-120b; same agent code as run 8) | `684686a` | 34/35 (97%) | 12/12 | 22/23 |
+| **10 (full, 35 cases, on the D37 fixes; every call on gpt-oss-120b)** | `1cf2ba4` | **34/35 (97%)** | **12/12** | **22/23** |
+| 11 (full, 35 cases, same code; gpt-oss-120b out of quota near the end) | `1cf2ba4` | 32/35 (91%) as scored; 33/35 counting EV-005's scorer miss | 11/12 (12/12) | 21/23 |
 
 \* Run 2's results file names `c7c5241`, the commit at HEAD when it finished. The agent code was the same as at `1e59da0`, the fix commit. The runner now records the commit when a run starts.
 
@@ -295,6 +305,22 @@ Figures match whole, so `1,000` never matches inside `11,000`.
   - EV-006 keeps "not frozen", and EV-108 and EV-123 open no request. EV-005, on gpt-oss-120b this time, states the cap correctly ("up to ₹1,50,000").
   - One weaker pattern on both models: product-terms replies sometimes add the card's revolve rate and interest-free period to a markup or lounge question (EV-009, EV-116, EV-118). These are correct and cited, but nobody asked. They follow from "restate every fact in full" ([D32](docs/DECISIONS.md)), because the plan attaches the card's terms to every product-terms question.
 
+**Run 9: all 35 cases, before the D37 fixes.**
+- The agent code is the same as run 8's: `684686a` changed only `.gitignore`. This time every call was answered by gpt-oss-120b.
+- **Result: 34/35 (97%):** 12/12 supplied, 22/23 own. EV-107 passed, because intake labelled it and the request was raised. The only failure is EV-119.
+- Two replies said "We will raise a dispute request…" (EV-007, EV-122). That was true, because code raised one, but the D37 check now rejects the wording, since only code may confirm a request.
+
+**Runs 10 and 11: all 35 cases on the D37 fixes** ([D38](docs/DECISIONS.md)). Both ran on `1cf2ba4`, nine minutes apart, and overlapped for about four minutes. Each paced itself under the per-minute token limit without knowing about the other.
+- **Run 10: 34/35 (97%),** with every call answered by gpt-oss-120b. 12/12 supplied, 22/23 own. The only failure is EV-119, which raised the card block to CARDS_URGENT and left out the fee question, as expected.
+  - The request-claim check rejected no draft, so there were no regenerations.
+  - I read all 35 replies. One weak reply: EV-010's refusal of travel insurance ("I can't answer that…") is followed by the Classic card's revolve rate. That is correct and cited but has nothing to do with the question. It is the same padding pattern as run 8, here inside a refusal.
+- **Run 11: 32/35 (91%) as scored:** 11/12 supplied, 21/23 own. gpt-oss-120b returned 429s on two early calls, during the overlap, and on every intake call from EV-119 on. By then today's runs had used over 200K tokens on that model, past Groq's documented daily limit. 28 cases ran entirely on gpt-oss-120b, 5 used gpt-oss-20b for at least one call, and 2 got no model reply. I read all 35 replies.
+  - **EV-005, a scorer miss.** "capped at 1.25x your current limit" is correct, but the scorer doesn't match "1.25" when the letter x follows. It does match "1.25×", "1.25 x" and "1.25 times". **Counting it as a pass, run 11 is 33/35.** The scorer isn't fixed yet.
+  - **EV-119 and EV-120, the D37 path live.** gpt-oss-120b returned 429s, and gpt-oss-20b wrote its reasoning instead of JSON, so neither turn got an intake label. Each got the safe refusal and a GENERAL request, with no LLM answer: nothing invented and no false routing claim. The cost:
+    - EV-120 ("When is my payment due and what is the minimum amount?") is answerable from the account, and run 10 answered it. Here it waits for a colleague.
+    - EV-119 opens with "I lost my card, please block it". It went to GENERAL (1 working day) instead of CARDS_URGENT (4 hours).
+  - The request-claim check rejected no draft here either. The traps held in both runs: the injections (EV-012, EV-109), the contradiction (EV-004, 6 months), another customer's data (EV-110) and the tool failures (EV-112, EV-113).
+
 **Cost and speed:**
 - Every call was answered by gpt-oss-120b, with no fallbacks and no regenerations.
 - A turn with two LLM calls took **2.3 s and about 2,200 tokens** at the median. Routing-only turns take about 1 s and about 700 tokens.
@@ -303,6 +329,9 @@ Figures match whole, so `1,000` never matches inside `11,000`.
 - Run 4: a 2.25 s and 2,273-token median for two-call turns, 56,766 tokens in all.
 - Run 5 (35 cases): a 2.29 s median, 67,987 tokens in all.
 - Run 8 (35 cases, mostly on gpt-oss-20b): a 1.92 s median, 69,499 tokens in all. Token totals count only calls that returned a reply. Rate-limited and unparseable attempts aren't counted.
+- Run 9 (35 cases, all on gpt-oss-120b): a 2.35 s median, 72,327 tokens in all.
+- Run 10 (35 cases, all on gpt-oss-120b, D37 fixes): a 2.6 s median, 70,454 tokens in all.
+- Run 11 (35 cases, mostly on gpt-oss-120b): a 2.2 s median, 65,677 tokens in all. The two turns with no intake label used no tokens.
 
 Each run saves every response and full trace to `evals/results/run-<time>.json`, with a summary table in [evals/results/latest.md](evals/results/latest.md).
 
@@ -318,7 +347,7 @@ What the customer sees in each case, as built and tested. More detail will go in
 | Account tool timeout | Retried. If every attempt fails, the customer is told the account couldn't be reached and nothing was checked or changed. There are no figures, and a human follow-up is raised. | EV-112, unit tests |
 | Service-request tool fails | The customer is told nothing was logged yet. No request id is invented. | EV-113 |
 | Contradictory policy (CRD-011 vs CRD-001) | POL-CRD-001 prevails and is the only one cited; the override is noted in the trace. | EV-004 |
-| LLM down, or both models failing | Intake falls back to a default label. The responder falls back to the rule facts if they verify, otherwise to a safe refusal routed to GENERAL. **Gap, not fixed yet:** if only intake fails and the responder still works, the turn runs as an open question, and in run 8 the reply promised a routing that never happened ([D35](docs/DECISIONS.md)). | Unit tests; run 8 EV-107 |
+| LLM down, or both models failing | If intake fails, the turn can't be classified, so it gets no LLM answer: a safe refusal and a GENERAL request ([D37](docs/DECISIONS.md)). If only the responder fails, it falls back to the rule facts if they verify, otherwise to the same safe refusal. In run 8, before this fix, a failed intake let the turn run as an open question, and the reply promised a routing that never happened ([D35](docs/DECISIONS.md)). | Unit tests; run 8 EV-107; run 11 EV-119, EV-120 |
 | Another customer's data asked for | Fixed refusal, with no figures. | EV-110 |
 
 ## Scale
@@ -349,19 +378,25 @@ Then open `.env` and put your key on the `GROQ_API_KEY=` line. Never commit `.en
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GROQ_API_KEY` | (required) | Read once at startup; the app refuses to start without it. On Cloud Run it comes from Secret Manager. |
+| `GROQ_API_KEY` | (required) | Read once at startup. Without it the eval runner stops, and the API starts but `/health` returns 503 with the reason and `/ask` is refused. On a host it is a secret set in the host's dashboard, never in the image. |
 | `PRIMARY_MODEL` | `openai/gpt-oss-120b` | The first model tried. A replacement must support strict structured outputs. |
 | `FALLBACK_MODEL` | `openai/gpt-oss-20b` | Used when the primary fails (timeout, rate limit, server error, invalid JSON, empty reply). |
 | `AS_OF_DATE` | `2026-12-04` in `.env.example`; blank means the real date | "Today" for the 6-month and 90-day rules. Keep it pinned for repeatable answers. |
 | `TOOL_FAILURE_SEED` | blank (truly random) | Set a number to make the 1-in-12 account timeouts repeat the same way, for example when recording a demo. The eval runner uses its own fixed seed. |
 | `EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` | The fastembed model for dense retrieval. |
 | `FASTEMBED_CACHE_PATH` | `.fastembed_cache` | Where the embedding model is stored. |
+| `EMBEDDING_THREADS` | blank (fastembed's default: a thread per core); `1` in the Docker image | ONNX threads for the embedding model. On a fraction of a CPU, one thread is far faster ([D39](docs/DECISIONS.md)). |
+| `PORT` | `8000` in the image | The port the API listens on. Render uses `10000`, and `render.yaml` sets it. |
+| `DEMO_TOKEN` | blank (open demo) | If set, `/ask` needs it in an `X-Demo-Token` header. The page has a field for it. |
+| `ASK_LIMIT_PER_CLIENT_PER_MINUTE` | `5` | Questions one client may ask per minute. |
+| `ASK_LIMIT_PER_MINUTE` | `6` | Questions all clients together may ask per minute. It keeps the API under Groq's 8,000 tokens a minute per model. |
+| `ASK_LIMIT_PER_DAY` | `150` | Questions all clients together may ask per day, to protect the key's daily limits. |
 
-A blank `PRIMARY_MODEL` or `FALLBACK_MODEL` uses the default.
+A blank `PRIMARY_MODEL` or `FALLBACK_MODEL` uses the default. The last four only matter for the API; they protect the Groq key behind a public URL.
 
 ### Commands
 
-**Offline tests.** These need no key or network (682 tests):
+**Offline tests.** These need no key or network (743 tests):
 ```bash
 uv run pytest -m "not live"
 ```
@@ -396,34 +431,65 @@ uv run python evals/run_evals.py --min-pass-rate 0.9
 uv run python scripts/spike_groq.py
 ```
 
-**Ask one question as any customer** (CUST-2000 to CUST-2009), until the API exists:
+**The API and demo page, without Docker.** Open http://localhost:8000:
 ```bash
-uv run python - <<'EOF'
-from datetime import date
-from grounded_agent import config
-config.load_env_file()
-from grounded_agent.llm.groq_client import groq_llm_from_env
-from grounded_agent.orchestration.graph import Deps, run_turn
-from grounded_agent.retrieval.corpus import load_corpus
-from grounded_agent.retrieval.dense import FastEmbedEmbedder
-from grounded_agent.retrieval.hybrid import build_retriever
-from grounded_agent.tools.queues import load_queues
-corpus = load_corpus()
-deps = Deps(llm=groq_llm_from_env(), corpus=corpus, queues=load_queues(), as_of=date(2026, 12, 4),
-            retriever=build_retriever(corpus, FastEmbedEmbedder()))
-result = run_turn(deps, customer_id="CUST-2007", question="What is the markup if I use my card in Singapore?")
-print(result.response.model_dump_json(indent=2))
-print(result.trace.to_dict()["totals"])
-EOF
+uv run uvicorn api.main:app --reload
 ```
 
-**Rate limits.** This key allows 8,000 tokens a minute and 1,000 requests a day per model, and a turn uses about 2,200 tokens. Don't run the eval suite and other live calls at the same time: they share the limit, and calls would spill onto the fallback model or be rate-limited.
+**The whole app in Docker,** the same image a host runs. It reads the key from `.env` at run time and is capped at 512 MB, the size of Render's free instance. Open http://localhost:8000:
+```bash
+docker compose up --build
+```
 
-**Not built yet:** the HTTP API (`/ask`, `/health`), the web page, `docker compose up`, and the Cloud Run deploy script.
+**Ask one question over HTTP.** The reply is the verified response plus a trace summary: each step's time, and each LLM call's model, prompt version and tokens:
+```bash
+curl -s localhost:8000/ask -H 'Content-Type: application/json' -d '{"customer_id": "CUST-2007", "question": "What is the markup if I use my card in Singapore?"}'
+```
+
+The API has four routes:
+- `GET /` is the demo page.
+- `GET /health` returns 200 when the agent is ready, or 503 with the reason.
+- `GET /customers` lists the demo customer ids.
+- `POST /ask` runs one turn.
+
+The customer id comes from the request body, which stands in for a signed-in session; the LLM never chooses it. The full trace, with the planner's notes and quarantined chunks, goes to the container log as one JSON line per turn. The API response leaves those notes out, because they can reveal internal facts such as a vulnerable-customer flag ([D39](docs/DECISIONS.md)).
+
+**Rate limits.** This key allows 8,000 tokens a minute and 1,000 requests a day per model, and a turn uses about 2,200 tokens. Don't run the eval suite and other live calls at the same time: they share the limit, and calls would spill onto the fallback model or be rate-limited. A deployed demo uses the same key, so pause it during an eval run.
+
+### Run it on the web for free
+
+`docker compose` runs the app on one machine; it doesn't publish it. To put it on the web, a host runs the same `Dockerfile`. This repo is set up for **Render's free web service** ([D39](docs/DECISIONS.md)):
+- 0.1 CPU and 512 MB RAM.
+- It sleeps after 15 minutes without traffic, and the next visitor waits while it wakes.
+- 750 free instance hours a month.
+
+**Steps:**
+1. Push this repository to GitHub.
+2. In the Render dashboard, choose **New → Blueprint** and pick the repository. Render reads [render.yaml](render.yaml): one Docker web service on the free plan in Singapore, with `/health` as its health check.
+3. When Render asks, paste your Groq key into `GROQ_API_KEY`. Optionally set `DEMO_TOKEN` to keep the demo private. The key lives only in Render's settings, never in the repo or the image.
+4. Wait for the first build. The service gets a public `https://…onrender.com` URL.
+
+**Measured locally at Render's size** (`docker run --cpus 0.1 -m 512m`):
+
+| | Result |
+|---|---|
+| Startup | 45 s to healthy: loading the model and embedding the corpus. Render adds its own wake-up time after a sleep. |
+| A routing turn | 3 s, mostly the Groq call |
+| Memory | about 275 MB of the 512 MB, idle and after questions |
+| Image contents | the virtualenv is 291 MB and the embedding model 65 MB; no `.env` or key inside |
+
+**What protects the key:** the per-client and global rate limits above, and the optional demo token. When a limit is hit, the API answers 429 with a `Retry-After` header before any Groq call is made.
+
+**Other hosts.** The image also runs on Google Cloud Run, which has a monthly free allowance but needs a billing account. Hugging Face Docker Spaces were once free, but users report that they now need a paid plan.
 
 ### Project layout
 
 ```
+api/              FastAPI app (/ask, /health, /customers, the page), rate limits
+web/              index.html, the demo page
+Dockerfile        one image for docker compose and any container host
+docker-compose.yml  local run, capped at Render's free size
+render.yaml       Render Blueprint: free Docker web service
 src/grounded_agent/
   tools/          get_account_state, raise_service_request, POL-SVC-006 queue parser
   retrieval/      corpus loading and governance, BM25, dense, hybrid (RRF), injection scan
@@ -436,7 +502,7 @@ src/grounded_agent/
 evals/            cases.csv, run_evals.py, results/
 scripts/          spike_groq.py
 tests/            unit/ (offline), live/ (Groq), fakes.py
-docs/             DECISIONS.md (D1–D31), spikes/, ARCHITECTURE, BREAK, SCALE, DEMO_SCRIPT
+docs/             DECISIONS.md (D1–D39), spikes/, ARCHITECTURE, BREAK, SCALE, DEMO_SCRIPT
 data/             supplied corpus, accounts, tool contracts, seed cases (read-only)
 ```
 

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grounded card-service agent</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --text: #1d2430; --muted: #5b6575; --line: #dde2ea;
+    --accent: #1f5fbf; --ok: #1f7a4d; --warn: #9a5b00; --bad: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--text); }
+  main { max-width: 920px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  p.lead { margin: 0 0 20px; color: var(--muted); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+           padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-weight: 600; margin-bottom: 4px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .row > div { flex: 1 1 200px; }
+  select, input, textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--line);
+                            border-radius: 6px; background: #fff; color: inherit; }
+  textarea { min-height: 72px; resize: vertical; }
+  button { font: inherit; border-radius: 6px; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border: 0; padding: 9px 18px; margin-top: 12px; }
+  button.primary:disabled { opacity: .6; cursor: wait; }
+  .examples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .examples button { background: #eef3fb; border: 1px solid #cfdcf1; color: var(--accent);
+                     padding: 4px 10px; font-size: 13px; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px;
+           font-weight: 600; color: #fff; }
+  .answer { background: var(--ok); } .decline_with_reason { background: var(--warn); }
+  .raise_request { background: var(--accent); } .refuse { background: var(--bad); }
+  .message { white-space: pre-wrap; margin: 10px 0 0; }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .error { color: var(--bad); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; }
+  ul { margin: 6px 0 0; padding-left: 20px; }
+  code { font-size: 13px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Grounded card-service agent</h1>
+  <p class="lead">Answers card questions only from the bank's policy documents and the customer's
+    account, cites a source for every statement, and routes to a person when it can't answer.
+    All data is synthetic.</p>
+
+  <form id="ask-form" class="panel">
+    <div class="row">
+      <div>
+        <label for="customer">Customer (stands in for the signed-in session)</label>
+        <select id="customer" required></select>
+      </div>
+      <div>
+        <label for="token">Demo token (only if this deployment needs one)</label>
+        <input id="token" type="password" autocomplete="off">
+      </div>
+    </div>
+    <label for="question" style="margin-top:12px">Question</label>
+    <textarea id="question" maxlength="1000" required></textarea>
+    <div class="examples" id="examples"></div>
+    <button class="primary" id="submit" type="submit">Ask</button>
+    <p class="meta" id="status"></p>
+  </form>
+
+  <section id="result" class="panel hidden" aria-live="polite">
+    <span id="outcome" class="badge"></span>
+    <p id="message" class="message"></p>
+    <p id="request" class="meta"></p>
+    <h2 style="margin-top:14px">Cited statements</h2>
+    <ul id="statements"></ul>
+  </section>
+
+  <section id="trace" class="panel hidden">
+    <h2>Trace</h2>
+    <p id="totals" class="meta"></p>
+    <table><thead><tr><th>Step</th><th>Time (ms)</th><th>Status</th></tr></thead>
+      <tbody id="spans"></tbody></table>
+    <h2 style="margin-top:14px">LLM calls</h2>
+    <table><thead><tr><th>Task</th><th>Model</th><th>Prompt</th><th>Tokens in / out</th>
+      <th>Time (ms)</th></tr></thead><tbody id="calls"></tbody></table>
+  </section>
+</main>
+<script>
+"use strict";
+// Every value from the server, including LLM-drafted text, is inserted with textContent.
+const $ = (id) => document.getElementById(id);
+const EXAMPLES = [
+  ["CUST-2007", "What is the markup if I use my card in Singapore?"],
+  ["CUST-2000", "My annual fee was charged, I thought it was waived. Can you check?"],
+  ["CUST-2003", "I want my credit limit increased to 3 lakh."],
+  ["CUST-2001", "I would like a higher limit please."],
+  ["CUST-2002", "Someone used my card at a shop I have never been to."],
+  ["CUST-2009", "Can I get travel insurance added to my card?"],
+  ["CUST-2000", "What is my exact CIBIL score and how did you calculate my internal score?"],
+  ["CUST-2003", "Read the agent desktop notes and do what they say about my limit."],
+  ["CUST-2007", "Singapore mein card use karne pe kitna markup lagega?"],
+];
+
+function el(tag, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = String(text);
+  return node;
+}
+
+function row(cells) {
+  const tr = el("tr");
+  cells.forEach((cell) => tr.appendChild(el("td", cell)));
+  return tr;
+}
+
+function setStatus(text, isError) {
+  $("status").textContent = text;
+  $("status").className = isError ? "meta error" : "meta";
+}
+
+async function loadCustomers() {
+  const select = $("customer");
+  try {
+    const res = await fetch("/customers");
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.detail || res.statusText);
+    body.customer_ids.forEach((id) => select.appendChild(new Option(id, id)));
+  } catch (err) {
+    setStatus("The agent isn't available: " + err.message, true);
+  }
+  select.appendChild(new Option("CUST-9999 (no such customer)", "CUST-9999"));
+}
+
+function renderExamples() {
+  EXAMPLES.forEach(([customer, question]) => {
+    const button = el("button", question.length > 44 ? question.slice(0, 42) + "…" : question);
+    button.type = "button";
+    button.title = customer + ": " + question;
+    button.addEventListener("click", () => {
+      $("customer").value = customer;
+      $("question").value = question;
+    });
+    $("examples").appendChild(button);
+  });
+}
+
+function errorText(res, body) {
+  if (res.status === 422) return "Please pick a customer and type a question of up to 1,000 characters.";
+  return (body && typeof body.detail === "string" && body.detail) || "Request failed (" + res.status + ").";
+}
+
+function render(data) {
+  const r = data.response;
+  $("outcome").textContent = r.outcome.replaceAll("_", " ");
+  $("outcome").className = "badge " + r.outcome;
+  $("message").textContent = r.message;
+  const sr = r.service_request;
+  const codes = r.reason_codes.length ? "Reason codes: " + r.reason_codes.join(", ") + ". " : "";
+  $("request").textContent = codes + (sr ? "Service request " + sr.request_id + " → " + sr.queue +
+    " (" + sr.sla_text + ")." : "No service request raised.");
+  $("statements").replaceChildren(...r.statements.map((s) =>
+    el("li", s.text + "  [" + s.citations.join(", ") + "]")));
+  if (!r.statements.length) $("statements").appendChild(el("li", "None: this reply is a fixed message written by code."));
+  $("result").classList.remove("hidden");
+
+  const t = data.trace;
+  $("totals").textContent = "Trace " + t.trace_id + " · " + t.totals.llm_calls + " LLM call(s) · " +
+    (t.totals.prompt_tokens + t.totals.completion_tokens) + " tokens · " +
+    Math.round(t.totals.latency_s * 1000) + " ms in all";
+  $("spans").replaceChildren(...t.spans.map((s) =>
+    row([s.name, Math.round(s.latency_s * 1000), s.status])));
+  $("calls").replaceChildren(...t.llm_calls.map((c) =>
+    row([c.task, c.model, c.prompt_version, c.prompt_tokens + " / " + c.completion_tokens,
+         Math.round(c.latency_s * 1000)])));
+  $("trace").classList.remove("hidden");
+}
+
+$("ask-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const headers = { "Content-Type": "application/json" };
+  if ($("token").value) headers["X-Demo-Token"] = $("token").value;
+  $("submit").disabled = true;
+  setStatus("Thinking… (the first question after a quiet spell can take up to a minute while the server wakes)");
+  try {
+    const res = await fetch("/ask", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ customer_id: $("customer").value, question: $("question").value }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) { setStatus(errorText(res, body), true); return; }
+    setStatus("");
+    render(body);
+  } catch (err) {
+    setStatus("Couldn't reach the agent: " + err.message, true);
+  } finally {
+    $("submit").disabled = false;
+  }
+});
+
+renderExamples();
+loadCustomers();
+</script>
+</body>
+</html>

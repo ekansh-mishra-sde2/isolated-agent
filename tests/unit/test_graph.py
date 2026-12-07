@@ -481,7 +481,12 @@ def test_with_every_llm_call_failing_the_customer_gets_a_safe_refusal_and_a_huma
     assert turn.span("respond")["fallback"] == "safe_refusal"
 
 
-def test_invalid_intake_output_still_answers_a_general_question(run):
+def test_invalid_intake_output_is_not_guessed_and_goes_to_a_human(run):
+    """D37 replaces D24's default: POL-SVC-006 sends a request that cannot be categorised with
+    confidence to GENERAL ("guessing a category is a defect"). Without an intent no rule can
+    apply, so the LLM does not answer either: the safe refusal and a GENERAL request, as when
+    the LLM is down. This was "still answers a general question", which let account questions
+    run as open questions when intake failed (judge run 3, L1)."""
     turn = run(
         "CUST-2007",
         "What is the markup if I use my card in Singapore?",
@@ -489,8 +494,10 @@ def test_invalid_intake_output_still_answers_a_general_question(run):
         responder=[draft(("The foreign currency markup is 3.5%.", ["POL-FEE-007#1"]))],
         hits=["POL-FEE-007#1"],
     )
-    assert turn.response.outcome == "answer"
     assert turn.span("intake")["intent"] == "general_policy"
+    assert turn.llm.calls("responder") == []
+    assert turn.response.outcome == "refuse"
+    assert turn.response.service_request.queue == "GENERAL"
 
 
 def test_a_failed_service_request_tells_the_customer_nothing_was_logged(run):
@@ -657,3 +664,26 @@ def test_ev107_with_intake_failing_the_reply_never_promises_a_routing_that_did_n
     assert response.service_request is not None
     assert response.service_request.queue == "GENERAL"
     assert all("request_claim" in attempt for attempt in turn.span("respond")["violations"])
+
+
+@pytest.mark.parametrize("intake_failure", ["not json", LLMUnavailable("rate limited")])
+def test_a_failed_intake_never_gets_an_open_answer_it_goes_to_a_human(run, intake_failure):
+    """Judge run 3, L1 (D37). CUST-2003 has an open dispute, so an increase must be declined
+    with AA04 (EV-002). Without an intake label that rule cannot run, and the turn used to go
+    to the LLM as an open question, where the superseded POL-CRD-011 could ground "every 3
+    months". Now there is no LLM answer, only the safe refusal and a GENERAL request."""
+    turn = run(
+        "CUST-2003",
+        "I want my credit limit increased to 3 lakh.",
+        intake_reply=intake_failure,
+        responder=[draft(("You can ask for a limit increase every 3 months.", ["POL-CRD-011#1"]))],
+        hits=["POL-CRD-001#1", "POL-CRD-011#1", "POL-CRD-001#3"],
+    )
+    assert turn.span("intake")["source"] == "default"
+    assert turn.llm.calls("responder") == []
+    response = turn.response
+    assert response.outcome == "refuse"
+    assert response.message.startswith(REFUSAL_MESSAGES["not_covered"])
+    assert "3 months" not in response.message
+    assert response.service_request.queue == "GENERAL"
+    assert "intake unclassified" in turn.span("plan")["notes"]

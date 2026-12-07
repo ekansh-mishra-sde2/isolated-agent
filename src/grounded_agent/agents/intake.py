@@ -3,8 +3,9 @@
 The LLM only labels the message: intent, whether it tries to override instructions, and for
 disputes whether the fraud was card-present and whether the customer reports a transaction
 or only asks how disputes work (D33). It never sees account data and never picks the
-customer. If it fails or returns invalid output, the turn continues with a safe default
-(general_policy), which the responder and verifier handle like any open question.
+customer. If it fails or returns invalid output, the result is a default label with
+source "default", and the planner sends the turn to a human (GENERAL) without an LLM answer,
+because no rule can apply to a message nobody could classify (D37).
 """
 
 from dataclasses import dataclass

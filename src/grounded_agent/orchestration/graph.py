@@ -144,15 +144,18 @@ def build_graph(deps: Deps):
 
     def plan_node(state: TurnState) -> TurnState:
         with state["trace"].span("plan") as attributes:
+            classified = state["intake"].source == "llm"
             plan = plan_turn(
                 state["intake"].result,
                 state["lookup"],
                 question=state["question"],
                 as_of=deps.as_of,
                 queues=deps.queues,
+                classified=classified,
             )
             attributes.update(
                 intent=state["intake"].result.intent,
+                classified=classified,
                 use_llm=plan.use_llm,
                 required_outcome=plan.required_outcome,
                 not_covered_allowed=plan.not_covered_allowed,

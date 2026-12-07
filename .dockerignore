@@ -1,15 +1,25 @@
+# Secrets never enter the build context.
 .env
 .env.*
+
+# Local environments and caches (the image downloads its own embedding model).
 .venv/
+.fastembed_cache/
+local_cache/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+
+# Not needed to run the app.
 .git/
 .github/
 .claude/
-.pytest_cache/
-.ruff_cache/
-__pycache__/
 tests/
 evals/results/
 traces/
 docs/
+# Root-level docs only; the prompts in src/ and the corpus in data/ are .md files too.
 *.md
 !README.md
