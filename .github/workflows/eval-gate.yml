@@ -1,0 +1,62 @@
+name: Eval gate
+
+# Every eval case against the real Groq models; the run fails below a 90% pass rate (D36).
+# A full run uses about 70K tokens of the key's daily limit and takes about 15 minutes (the
+# runner paces itself under 8,000 tokens a minute). So it runs on master only when something
+# it measures changes: the agent's code and prompts, the corpus and accounts, the eval cases
+# and runner, the dependencies, or this file (D40). A push that changes only docs, the API,
+# the page or the tests doesn't spend the key. Run it by hand from the Actions tab any time.
+on:
+  push:
+    branches: [master]
+    paths:
+      - "src/**"
+      - "data/**"
+      - "evals/**"
+      - "!evals/results/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".python-version"
+      - ".github/workflows/eval-gate.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: eval-gate # one live run at a time: runs share the key's token limit
+  cancel-in-progress: false
+
+jobs:
+  eval-gate:
+    name: Eval gate (live Groq, pass rate >= 90%)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Cache embedding model
+        uses: actions/cache@v4
+        with:
+          path: .fastembed_cache
+          key: fastembed-BAAI-bge-small-en-v1.5
+      - name: Require the Groq key
+        run: |
+          if [ -z "$GROQ_API_KEY" ]; then
+            echo "::error::GROQ_API_KEY is not set. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+      # The offline tests first, so a broken build never spends the key.
+      - name: Offline tests
+        run: uv run pytest -m "not live" -q
+      - name: Run every eval case; fail below 90%
+        run: uv run python evals/run_evals.py --min-pass-rate 0.9
+      - name: Keep the run's responses and traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-run-${{ github.sha }}
+          path: |
+            evals/results/run-*.json
+            evals/results/latest.md
+          if-no-files-found: ignore
