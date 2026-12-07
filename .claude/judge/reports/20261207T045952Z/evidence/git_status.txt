@@ -1,0 +1,7 @@
+ M .gitignore
+ M evals/results/latest.md
+?? .claude/agents/
+?? .claude/commands/judge.md
+?? .claude/context-1.md
+?? .claude/judge/
+?? evals/results/run-20261207T042719Z.json

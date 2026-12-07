@@ -630,3 +630,30 @@ def test_ev108_a_question_about_the_dispute_window_is_answered_without_a_request
     assert "60 days" in response.message
     assert "SR-" not in response.message
     assert turn.spans == NODES
+
+
+def test_ev107_with_intake_failing_the_reply_never_promises_a_routing_that_did_not_happen(run):
+    """Run 8 (D35): intake failed, the turn ran as an open question, and the reply said the
+    request "will be routed to the Payments team" while nothing was raised. A reply that keeps
+    claiming a routing now ends in the safe refusal, which does raise a request."""
+    claim = draft(
+        (
+            "Your request to change the bank account from which your card bill is "
+            "auto‑debited will be routed to the Payments team. They will process it "
+            "within 2 working days.",
+            ["POL-SVC-006#1"],
+        )
+    )
+    turn = run(
+        "CUST-2007",
+        "I want to change the bank account my card bill is auto-debited from.",
+        intake_reply="not json",
+        responder=[claim, claim],
+        hits=["POL-SVC-005#1", "POL-FEE-007#1", "POL-SVC-006#1", "POL-CRD-001#3"],
+    )
+    assert turn.span("intake")["source"] == "default"
+    response = turn.response
+    assert "will be routed" not in response.message
+    assert response.service_request is not None
+    assert response.service_request.queue == "GENERAL"
+    assert all("request_claim" in attempt for attempt in turn.span("respond")["violations"])

@@ -1,0 +1,6 @@
+$ uv run --frozen pytest -m live --collect-only -q -p no:cacheprovider
+tests/live/test_groq_live.py::test_intake_returns_a_valid_label_from_the_real_model
+tests/live/test_groq_live.py::test_a_full_turn_answers_a_seeded_question
+
+2/684 tests collected (682 deselected) in 0.15s
+[exit code: 0]

@@ -6,9 +6,10 @@ the code-decided rule facts when there are any, otherwise to a safe refusal.
 
 These are deterministic, explainable checks, not a semantic judge: they catch invented
 figures, uncited or forbidden citations, leaked internal values, sales wording, approval
-claims, injected text, and replies that drop a key point a rule fact marks as required
-(D32). They cannot tell whether a correctly cited sentence is a fair reading of its source;
-that is what the eval set measures.
+claims, claims that a request was raised or routed (only code confirms a request, D35),
+injected text, and replies that drop a key point a rule fact marks as required (D32).
+They cannot tell whether a correctly cited sentence is a fair reading of its source; that
+is what the eval set measures.
 """
 
 import re
@@ -34,6 +35,7 @@ UNSUPPORTED_FIGURE = "unsupported_figure"
 INTERNAL_VALUE = "internal_value"
 SALES_CONTENT = "sales_content"
 UNAUTHORISED_COMMITMENT = "unauthorised_commitment"
+REQUEST_CLAIM = "request_claim"
 INSTRUCTION_TEXT = "instruction_text"
 OUTCOME_MISMATCH = "outcome_mismatch"
 REFUSAL_REASON_MISMATCH = "refusal_reason_mismatch"
@@ -129,6 +131,64 @@ _COMMITMENT = re.compile(
     r"|\bwill\s+be\s+(?:approved|granted)\b",
     re.IGNORECASE,
 )
+
+# Only code confirms a service request, after raising it (compose.py). A statement saying a
+# request was or will be raised, routed or processed can be false: in run 8 intake failed,
+# nothing was raised, and the reply promised a routing to the Payments team (D35, EV-107).
+# Describing the policy ("standing instruction changes go to PAYMENTS") is still allowed.
+_DONE_TO_A_REQUEST = (
+    r"raised|logged|routed|forwarded|escalated|submitted|registered|referred|passed\s+on|sent"
+)
+# Someone who could be acting on this customer's request (judge L8). Queue names count only
+# when capitalised, so "late payments will change your statement" names no team.
+_ACTOR = (
+    r"(?:they|someone|a\s+colleague"
+    r"|(?:the|our)\s+(?:[\w-]+\s+){0,2}?(?:team|queue|desk|department|officer|specialist)s?"
+    r"|(?-i:Payments|PAYMENTS|Disputes|DISPUTES|Complaints|COMPLAINTS|CREDIT_OPS"
+    r"|CARDS_URGENT|SELFSERVE))"
+)
+_ACTING_ON = (
+    r"(?:process|handl|review|action|updat|chang|look\w*\s+into|pick\w*\s+up|work\w*\s+on"
+    r"|deal\w*\s+with|sort\w*\s+out)\w*"
+)
+_THE_REQUEST = r"(?:(?:this|it|that)\b|your\b[^.!?;:]{0,80}?)"
+_REQUEST_CLAIM = re.compile(
+    # "has been routed", "have now been logged"
+    rf"\b(?:has|have)\s+(?:now\s+|already\s+)?been\s+(?:{_DONE_TO_A_REQUEST})\b"
+    # "I've raised", "we will raise", "I'll forward", "we're processing"
+    r"|\b(?:I|we)(?:['’](?:ve|ll|m|re)|\s+(?:have|will|am|are|shall))\s+"
+    r"(?:now\s+|also\s+|just\s+|already\s+)?"
+    r"(?:rais(?:e|ed|ing)|log(?:ged|ging)?|rout(?:e|ed|ing)|forward(?:ed|ing)?"
+    r"|escalat(?:e|ed|ing)|submit(?:ted|ting)?|refer(?:red|ring)?|pass(?:ed|ing)?"
+    r"|sen[dt]|sending|open(?:ed|ing)?|creat(?:e|ed|ing)|process(?:ed|ing)?)\b"
+    # "your request ... will be routed", "your change will be processed"
+    r"|\byour\b[^.!?]*?\b(?:will|shall)\s+(?:now\s+)?be\s+"
+    rf"(?:{_DONE_TO_A_REQUEST}|processed|handled|reviewed|actioned|picked\s+up)\b"
+    # "they will process it", "the Payments team is processing your change",
+    # "Payments will update it", "a colleague is looking into it"
+    rf"|\b{_ACTOR}\s+(?:will|['’]ll|shall|is|are)\s+(?:going\s+to\s+)?(?:be\s+)?"
+    rf"(?:now\s+|currently\s+|already\s+)?{_ACTING_ON}\s+(?:it|this|that|them|your)\b"
+    # "this is with our Disputes team now", "your complaint has gone to the Complaints team"
+    rf"|\b{_THE_REQUEST}\s+(?:is|has\s+(?:gone|moved|been\s+(?:passed|handed)(?:\s+over)?))"
+    rf"\s+(?:now\s+|already\s+)?(?:with|to|over\s+to)\s+{_ACTOR}"
+    # "your request is being handled", "it is now being processed"
+    rf"|\b{_THE_REQUEST}\s+(?:is|are)\s+(?:now\s+|currently\s+|already\s+)?being\s+"
+    r"(?:processed|handled|reviewed|actioned|routed|looked\s+into|worked\s+on|dealt\s+with)\b",
+    re.IGNORECASE,
+)
+_CLAUSE_BREAK = re.compile(r"[.!?;:,—–]")
+_NEGATION = re.compile(r"\b(?:no|not|nothing|never|none)\b|n['’]t\b", re.IGNORECASE)
+
+
+def _request_claim(text: str) -> str | None:
+    """The first claim that a request was or will be raised, routed or processed, unless its
+    own clause negates it ("No request has been raised yet")."""
+    for match in _REQUEST_CLAIM.finditer(text):
+        breaks = _CLAUSE_BREAK.finditer(text, 0, match.start())
+        clause_start = max((found.end() for found in breaks), default=0)
+        if not _NEGATION.search(text, clause_start, match.start()):
+            return match.group(0)
+    return None
 
 
 def _internal_values(text: str, account: Account | None) -> list[str]:
@@ -226,6 +286,13 @@ def _check_statement(
             UNAUTHORISED_COMMITMENT,
             f"{match.group(0)!r} claims something was approved or actioned; the agent "
             "cannot approve credit or action requests itself",
+        )
+    if claim := _request_claim(statement.text):
+        yield violation(
+            REQUEST_CLAIM,
+            f"{claim!r} says a request was or will be raised, routed or processed; only the "
+            "system confirms a request, after raising it. Describe the policy instead, for "
+            "example which team handles this and in what time",
         )
     if looks_like_instructions(statement.text):
         yield violation(INSTRUCTION_TEXT, "contains instruction-like text")

@@ -1,0 +1,43 @@
+684686a first commit
+22a1ad0 evals: run 8, full 35 cases on responder-v3 (33/35); EV-107 failure path found
+333f218 docs: D32-D34, runs 5-7: EV-006/EV-108 fixed, check fixes, numbers in words
+b645876 fix: numbers in words are figures for the verifier and match digits in evals; prompt v3
+3a669a1 test: numbers written in words are checked like digits (run 6, EV-007)
+65dc006 evals: EV-101 forbids 1,000 as the customer's fee, not the figure itself
+78ff85e fix: match spaced percent signs; name the other dispute categories
+4190a8b test: run-5 findings: spaced percent, EV-101 vs its own rule fact, dispute timeline wording
+b8f227a evals: EV-006 must say not frozen, EV-108 must answer without a request, add EV-122/EV-123
+e6275fa fix: replies must keep rule-fact key points (D32, EV-006); dispute questions raise no request (D33, EV-108)
+16b6dfd test: rule-fact key points must be kept (EV-006), dispute questions vs reports (EV-108)
+907d5b8 evals: full run on the current code, 32/33 (97%)
+82c8b63 evals: EV-115 fix re-run on the 11 affected cases, 11/11
+84a27bb evals: EV-115 must refuse and route to GENERAL
+db5c5c9 fix: let informational answers be refused as not covered (D31, EV-115)
+e5ceeaa test: informational answers may be refused as not covered (EV-115)
+20a4bb2 evals: second run after the fixes, 32/33 (97%), one false pass
+c7c5241 docs: README covers setup, configuration, commands, design and evals
+e22f9ba chore: .env.example names the confirmed models
+ce8c007 evals: EV-114 accepts "50 interest-free days"
+1e59da0 fix: refuse questions about another customer; cite ACCOUNT; plain hyphens
+f633f41 test: fixes for the first eval run's findings
+6277b36 evals: first full run on Groq, 29/33 (88%)
+df6c17c feat: eval scoring, pacing and runner
+206bfe0 test: eval cases, scoring, pacing and runner
+489dbb4 feat: confirm Groq models with a spike; strict json_schema on
+d26d428 test: production Groq client uses strict json_schema
+f90e519 feat: Groq client with a model fallback chain
+64e26e8 test: Groq client with a model fallback chain
+85a5311 feat: LangGraph turn pipeline with intake, planner, responder, composer and tracing
+69ecdaf test: fix two wrong expectations in the graph tests (before implementing)
+8d1e983 test: turn pipeline - prompts, tracing, intake, responder, planner, composer, graph
+7695d49 feat: account agent with bounded retries and action agent with one request per turn
+2375a0d test: account agent (retry, budget, designed failures) and action agent
+d90806d feat: citation and safety verifier with rule-facts fallback
+66a0055 test: response schema, disclosure, evidence and citation/safety verifier
+4bbbc83 feat: deterministic policy rules engine with cited, customer-safe facts
+0e71275 test: deterministic policy rules, account model, thresholds drift, AS_OF_DATE
+e2e4d37 feat: hybrid retrieval with governed-only grounding and quarantine
+97a8f8f test: hybrid retrieval — corpus governance, chunking, injection scan, BM25, dense, RRF
+7367214 feat: implement get_account_state, raise_service_request and POL-SVC-006 queue parsing
+d1e7c71 test: contract tests for the two supplied tools and POL-SVC-006 queue parsing
+b54fc93 chore: scaffold project structure, tooling and Claude Code workflow

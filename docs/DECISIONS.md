@@ -361,3 +361,13 @@ Groq part run on 2026-12-06 with `scripts/spike_groq.py`. Raw results: `docs/spi
   1. **Verifier:** reject statements that claim a request was raised or routed, or that something will be processed. Code adds the request line only when a request exists.
   2. **Trace:** `_describe` reads the nested Groq error code.
   3. **Intake on the fallback model:** try a reasoning setting or a prompt change against the two failing questions. Then decide whether a turn with no intake label should be routed to a human rather than treated as an open question.
+
+## D36. The eval gate runs in CI on master and on demand, at a 90% pass rate
+- **What:** A second CI job, `eval-gate`, runs `evals/run_evals.py --min-pass-rate 0.9` against the real Groq models after the offline tests pass. A run below 90% fails the build. The run file is kept as a build artifact, not committed.
+- **When:** On pushes to master and by hand (`workflow_dispatch`), not on every push or pull request. A full run uses about 70K tokens, about a third of gpt-oss-120b's daily allowance on this key (D6), and takes about 15 minutes under the runner's pacing.
+- **Why 90%:** Run 8 scored 33/35 (D35), and EV-119 is an expected failure. 90% allows three failures in 35, so one flaky case does not fail the build, while a regression of four or more cases does.
+- **The key:** `GROQ_API_KEY` comes from the repository secrets. Without it the job fails and says so, rather than skipping, so a missing key cannot pass as a green gate.
+- **Cost:**
+  - Pull requests are not gated by the live run, so a regression is caught when it reaches master, not before it.
+  - The live run is noisy: a rate limit mid-run can fail cases that would otherwise pass (run 8).
+  - An offline gate that replays saved replies through the scorer would be cheaper and deterministic, but it tests the scorer, not the model.
