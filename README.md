@@ -421,7 +421,11 @@ uv run python evals/run_evals.py
 uv run python evals/run_evals.py --cases EV-009,EV-110
 ```
 
-**The eval run as a CI gate.** This exits 1 below the pass rate given. CI runs it at 0.9 on pushes to master and by hand from the Actions tab, with `GROQ_API_KEY` from the repository secrets ([D36](docs/DECISIONS.md)):
+**The eval run as a CI gate.** This exits 1 below the pass rate given. CI runs it at 0.9, with `GROQ_API_KEY` from the repository secrets ([D36](docs/DECISIONS.md)):
+- **Automatically:** on pushes to master that change what it measures: the agent's code and prompts, the data, the eval cases or the dependencies. A push that changes only docs doesn't spend the key ([D40](docs/DECISIONS.md)).
+- **By hand:** at any time, from the Actions tab (**Eval gate**, then **Run workflow**).
+
+The command it runs:
 ```bash
 uv run python evals/run_evals.py --min-pass-rate 0.9
 ```
@@ -508,7 +512,7 @@ src/grounded_agent/
 evals/            cases.csv, run_evals.py, results/
 scripts/          spike_groq.py
 tests/            unit/ (offline), live/ (Groq), fakes.py
-docs/             DECISIONS.md (D1–D39), spikes/, ARCHITECTURE, BREAK, SCALE, DEMO_SCRIPT
+docs/             DECISIONS.md (D1–D40), spikes/, ARCHITECTURE, BREAK, SCALE, DEMO_SCRIPT
 data/             supplied corpus, accounts, tool contracts, seed cases (read-only)
 ```
 

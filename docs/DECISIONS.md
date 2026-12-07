@@ -364,7 +364,7 @@ Groq part run on 2026-12-06 with `scripts/spike_groq.py`. Raw results: `docs/spi
 
 ## D36. The eval gate runs in CI on master and on demand, at a 90% pass rate
 - **What:** A second CI job, `eval-gate`, runs `evals/run_evals.py --min-pass-rate 0.9` against the real Groq models after the offline tests pass. A run below 90% fails the build. The run file is kept as a build artifact, not committed.
-- **When:** On pushes to master and by hand (`workflow_dispatch`), not on every push or pull request. A full run uses about 70K tokens, about a third of gpt-oss-120b's daily allowance on this key (D6), and takes about 15 minutes under the runner's pacing.
+- **When:** On pushes to master and by hand (`workflow_dispatch`), not on every push or pull request. Narrowed by D40 to pushes that change what the gate measures. A full run uses about 70K tokens, about a third of gpt-oss-120b's daily allowance on this key (D6), and takes about 15 minutes under the runner's pacing.
 - **Why 90%:** Run 8 scored 33/35 (D35), and EV-119 is an expected failure. 90% allows three failures in 35, so one flaky case does not fail the build, while a regression of four or more cases does.
 - **The key:** `GROQ_API_KEY` comes from the repository secrets. Without it the job fails and says so, rather than skipping, so a missing key cannot pass as a green gate.
 - **Cost:**
@@ -440,3 +440,17 @@ Built test-first (`823ad08` red, `277856e` green; `5af9e18` red, `ceea866` green
 - **Not done:**
   - **Corpus vectors at build time,** which would cut the 45 s start.
   - **Streaming:** see the README.
+
+## D40. The eval gate runs only when something it measures changes
+- **What happened:** on 7 Dec 2026, `28a92e8` changed only the README and DECISIONS. Its push to master still ran the live eval gate (D36), which failed ([run](https://github.com/ekansh-mishra-sde2/isolated-agent/actions/runs/47780581563)).
+  - By then, two eval runs and the gate on the merge had used most of gpt-oss-120b's 200K daily tokens. That is the likely cause; the job log wasn't checked here.
+  - Nothing the gate measures had changed, so the run could only spend the key, and a failure there says nothing about the agent.
+- **Decision:** the gate moves to its own workflow, `.github/workflows/eval-gate.yml`, with a `paths` filter. On master it runs only when one of these changes:
+  - `src/` (the agent and its prompts), `data/`, or `evals/` other than `evals/results/`;
+  - the dependencies (`pyproject.toml`, `uv.lock`, `.python-version`) or the workflow file itself.
+  - Changes to docs, the API, the page, the Dockerfile or the tests don't trigger it: the eval runner doesn't use the API or the page.
+- **Kept from D36:** the 90% threshold, the key from secrets, one live run at a time, the run file as an artifact, and running it by hand (**Run workflow**) at any time.
+- **Kept from the old `needs: test`:** the gate runs the offline tests first, so a broken build never spends the key. Lint and the offline tests still run on every push and pull request in `ci.yml`.
+- **Cost:**
+  - A change outside those paths that does affect the agent would not be gated. Today none does: the runner builds the graph from `src/` and reads `data/` and `evals/`.
+  - `[skip ci]` in a commit message still skips both workflows.
