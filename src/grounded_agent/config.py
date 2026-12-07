@@ -17,8 +17,15 @@ EMBEDDING_CACHE_DIR = Path(os.environ.get("FASTEMBED_CACHE_PATH", _REPO_ROOT / "
 
 
 def embedding_threads() -> int | None:
-    """ONNX threads for the embedding model (EMBEDDING_THREADS); None leaves it to fastembed."""
-    raise NotImplementedError
+    """ONNX threads for the embedding model (EMBEDDING_THREADS); None leaves it to fastembed,
+    which starts a thread per host core. On a fraction of a CPU set 1 (the Dockerfile does)."""
+    raw = os.environ.get("EMBEDDING_THREADS", "").strip()
+    if not raw:
+        return None
+    threads = int(raw)
+    if threads < 1:
+        raise ValueError(f"EMBEDDING_THREADS must be at least 1, got {threads}")
+    return threads
 
 
 def tool_failure_seed() -> int | None:

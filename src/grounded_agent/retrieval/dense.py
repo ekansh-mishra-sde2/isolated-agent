@@ -30,10 +30,15 @@ class FastEmbedEmbedder:
         self,
         model_name: str = config.EMBEDDING_MODEL,
         cache_dir: Path = config.EMBEDDING_CACHE_DIR,
+        threads: int | None = None,  # None: EMBEDDING_THREADS, else fastembed's default
     ) -> None:
         from fastembed import TextEmbedding  # imported here so unit tests never load ONNX
 
-        self._model = TextEmbedding(model_name=model_name, cache_dir=str(cache_dir))
+        self._model = TextEmbedding(
+            model_name=model_name,
+            cache_dir=str(cache_dir),
+            threads=threads if threads is not None else config.embedding_threads(),
+        )
 
     def embed_passages(self, texts: list[str]) -> np.ndarray:
         return _unit_rows(np.vstack(list(self._model.passage_embed(texts))))
