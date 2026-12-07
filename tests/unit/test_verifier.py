@@ -688,3 +688,40 @@ def test_a_reply_never_says_a_request_was_or_will_be_raised_or_routed(text):
 def test_describing_how_requests_are_routed_is_not_a_claim(text):
     verdict = verify(one(text, ROUTING), evidence(sources=ROUTING_SOURCES))
     assert "request_claim" not in codes(verdict)
+
+
+# --- request claims in other words (judge run 2, L8) -------------------------------------
+# The first check matched run 8's wording. A claim can also name a team instead of "I" or
+# "we", use the present tense, or say where the case is now. Saying which team handles a
+# kind of request, in general, is still allowed.
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The Payments team is processing your change.",
+        "Payments will update it within 2 working days.",
+        "This is with our Disputes team now.",
+        "Your request is being handled by the Payments team.",
+        "A colleague is looking into it.",
+        "The Credit Ops team will be reviewing your request.",
+    ],
+)
+def test_a_claim_naming_a_team_instead_of_i_or_we_is_caught(text):
+    verdict = verify(one(text, ROUTING), evidence(sources=ROUTING_SOURCES))
+    assert "request_claim" in codes(verdict)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The Payments team handles standing instruction changes within 2 working days.",
+        "The Disputes team will review disputes within 2 working days.",
+        "Disputes are handled by the DISPUTES queue within 2 working days.",
+        "Late payments will change your next statement.",
+        "This is not with any team yet.",
+    ],
+)
+def test_saying_which_team_handles_a_kind_of_request_is_not_a_claim(text):
+    verdict = verify(one(text, ROUTING), evidence(sources=ROUTING_SOURCES))
+    assert "request_claim" not in codes(verdict)
