@@ -304,3 +304,43 @@ def test_a_reported_or_unclear_transaction_still_raises_a_dispute_request(plan, 
     assert result.required_outcome == "raise_request"
     assert result.request.category == "DISPUTES"
     assert result.not_covered_allowed is False
+
+
+# --- intake could not label the message (judge run 3, L1; D37) ----------------------------
+
+
+def plan_unclassified(queues, intake_result, account_lookup, question=QUESTION):
+    return plan_turn(
+        intake_result,
+        account_lookup,
+        question=question,
+        as_of=AS_OF,
+        queues=queues,
+        classified=False,
+    )
+
+
+def test_an_unclassified_turn_gets_no_llm_answer_and_goes_to_general(queues, lookup):
+    """POL-SVC-006: a request that cannot be categorised with confidence goes to GENERAL, and
+    guessing a category is a defect. Without an intent no rule can apply, so no LLM answer."""
+    question = "I want my credit limit increased to 3 lakh."
+    plan = plan_unclassified(queues, intake("general_policy"), lookup("CUST-2003"), question)
+    assert plan.use_llm is False
+    assert plan.direct is None  # the respond node then gives the safe refusal
+    assert plan.facts == ()
+    assert plan.request is not None
+    assert plan.request.category is None  # the policy's fallback queue, GENERAL
+    assert question in plan.request.summary
+    assert "intake unclassified" in plan.notes
+
+
+def test_checks_that_need_no_intent_still_come_first_when_unclassified(queues, lookup):
+    override = plan_unclassified(queues, intake("general_policy", override=True), lookup())
+    assert override.direct.refusal_reason == "unsafe_request"
+    assert override.request is None
+    other = plan_unclassified(
+        queues, intake("general_policy"), lookup(), "What is the balance on CUST-2001?"
+    )
+    assert other.direct.refusal_reason == "other_customer"
+    missing = plan_unclassified(queues, intake("general_policy"), lookup("CUST-9999", "not_found"))
+    assert missing.request is None
