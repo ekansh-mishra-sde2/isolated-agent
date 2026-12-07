@@ -323,9 +323,12 @@ What the customer sees in each case, as built and tested. More detail will go in
 
 ## Scale
 
-_Not written yet_ (caching, cost per conversation, streaming against verification, concurrency, a 100× corpus, tenancy); it will go in [docs/SCALE.md](docs/SCALE.md). The measured numbers it will build on:
-- about 2,200 tokens and 2.3 s per turn;
-- this key's limits of 1,000 requests a day and 8,000 tokens a minute per model.
+Not built at this size; argued in [docs/SCALE.md](docs/SCALE.md) from measured numbers.
+- **Cost:** about $0.0009 a turn and $0.004 a four-turn conversation on gpt-oss-120b (half on gpt-oss-20b), at Groq's listed prices.
+- **Caching:** the index, query embeddings and retrieval hits, keyed by corpus version and tenant. Never account state or final replies.
+- **Streaming:** progress events, not raw tokens, because each reply is verified whole before the customer sees it.
+- **Concurrency:** model capacity is the limit (about 134K tokens a minute per sustained turn a second). One shared token budget, jittered retries, and overload falls back to the tested "LLM down" path.
+- **100× corpus and tenancy:** size is not the problem (2.6 MB of vectors). Cold start (25 s to embed), retrieval precision and document precedence are. One index per tenant, the tenant taken from the session, filtered before ranking.
 
 ---
 
@@ -383,9 +386,9 @@ uv run python evals/run_evals.py
 uv run python evals/run_evals.py --cases EV-009,EV-110
 ```
 
-**The eval run as a CI gate.** This exits 1 below the pass rate given:
+**The eval run as a CI gate.** This exits 1 below the pass rate given. CI runs it at 0.9 on pushes to master and by hand from the Actions tab, with `GROQ_API_KEY` from the repository secrets ([D36](docs/DECISIONS.md)):
 ```bash
-uv run python evals/run_evals.py --min-pass-rate 0.8
+uv run python evals/run_evals.py --min-pass-rate 0.9
 ```
 
 **Re-run the Groq model check (spike).** It writes `docs/spikes/groq_spike.json`:
