@@ -404,3 +404,37 @@ Three full runs of the 35 cases on 7 Dec. Every reply in runs 10 and 11 was read
   - fix the scorer for "1.25x" in its own test-first commit;
   - decide on the lost-card backstop;
   - fix intake on gpt-oss-20b (D35).
+
+## D39. The HTTP API, the Docker image, and a free host
+Built test-first (`823ad08` red, `277856e` green; `5af9e18` red, `ceea866` green).
+- **API (`api/main.py`):**
+  - **Routes:** `GET /` (the page), `GET /health`, `GET /customers` and `POST /ask`, a thin layer over one graph turn.
+  - **Customer id:** taken from the request body, which stands in for the signed-in session. It must match `CUST-dddd`. The LLM never chooses it (D30).
+  - **Missing key:** the app still starts, so `/health` can return 503 with the reason. A host's health check then fails visibly instead of the process crash-looping.
+  - **Unexpected exception:** a plain 500 with no internals; the exception goes to the log.
+- **What the API returns versus what it logs:**
+  - **The response** carries a trace summary: each span's name, time and status, and each LLM call's model, prompt version, tokens and latency.
+  - **Span attributes stay out of it.** They hold planner notes such as "mandatory decline: vulnerable", and the vulnerable flag must never reach the customer (D19). A test asks CUST-2006's question and checks the response never says "vulnerab" or POL-CON-004.
+  - **The full trace** is logged as one JSON line per turn, without the customer's words.
+- **Protecting the key behind a public URL:**
+  - **Limits on `/ask`, in memory:** 5 a minute per client, 6 a minute and 150 a day across all clients. A request is counted only if every limit allows it.
+  - **Why those numbers:** about 2,500 tokens a turn against 8,000 tokens a minute per model, and roughly 200K a day on the main model (D6).
+  - **Optional `DEMO_TOKEN`:** compared in constant time.
+  - **One instance only:** in-memory counters suffice for a single instance. More instances would need a shared store (docs/SCALE.md).
+- **The page (`web/index.html`):** no external scripts. Every value, including LLM-drafted text, is inserted with `textContent`, and a test fails if `innerHTML` appears.
+- **Image:**
+  - python:3.12-slim plus uv, `uv sync --locked --no-dev`, running as a non-root user.
+  - The embedding model is baked in at build time.
+  - `.dockerignore` keeps `.env` out of the build context, so the key comes only from the runtime environment.
+- **Host: Render's free web service** (`render.yaml`), replacing Cloud Run (D5) for the public demo because it needs no billing account.
+  - Render documents 0.1 CPU, 512 MB, a sleep after 15 minutes idle, and 750 free hours a month.
+  - Cloud Run still runs the same image, but it needs a billing account.
+  - Hugging Face Docker Spaces: users report since mid-2026 that they need a paid plan; there is no official statement, so they were not relied on.
+- **Measured at Render's size** (`docker run --cpus 0.1 -m 512m`):
+  - **The ONNX default was the bottleneck.** It starts a thread per host core, and on 0.1 CPU that meant 143 s to start and 9.8 s per retrieval.
+  - **With `EMBEDDING_THREADS=1`:** 45 s to start (model load 2.5 s, corpus embedding about 27 s), 0.02 s per retrieval, 3 s for a routing turn, and about 275 MB of memory.
+  - **Cost:** a slower start on a full machine, where the default would be faster. The image sets 1 because the free host is the target.
+- **Not done:**
+  - **Corpus vectors at build time,** which would cut the 45 s start.
+  - **A deploy actually run on Render:** that needs the user's account.
+  - **Streaming:** see the README.

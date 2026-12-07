@@ -1,8 +1,9 @@
 # Grounded Card-Service Agent
 
-> **Status (6 Dec 2026).**
-> - **Built and tested:** the agent pipeline, the Groq client, and the eval suite run against the real models.
-> - **Not built yet:** the HTTP API, the web page, the Docker image, the Cloud Run deployment and the demo video. Those sections say so.
+> **Status (7 Dec 2026).**
+> - **Built and tested:** the agent pipeline, the Groq client, the eval suite run against the real models, the HTTP API and demo page, and the Docker image with `docker compose up`.
+> - **Ready but not deployed yet:** a free Render deployment (`render.yaml`); see [Run it on the web for free](#run-it-on-the-web-for-free).
+> - **Not done yet:** the demo video.
 >
 > Every result quoted here comes from a run that is committed in this repo.
 
@@ -46,7 +47,7 @@ A banking card-service agent that answers a customer's question using **only** a
 
 ## 3. What I would do next, given another day
 
-1. Build the HTTP API and web page, the Docker image, and the Cloud Run deployment (planned, not built).
+1. Deploy the image to Render's free tier (`render.yaml` is ready), and bake the corpus vectors into the image so a cold start on 0.1 CPU drops below the measured 45 s ([D39](docs/DECISIONS.md)).
 2. Finish the EV-107 failure path found in run 8 ([D35](docs/DECISIONS.md)). Request claims and unlabelled turns are fixed ([D37](docs/DECISIONS.md)), and the fix held in runs 10 and 11 ([D38](docs/DECISIONS.md)). Still to do:
    - record Groq's nested error code in the trace;
    - stop intake on the fallback model losing its label, so fewer turns need a human;
@@ -377,19 +378,25 @@ Then open `.env` and put your key on the `GROQ_API_KEY=` line. Never commit `.en
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GROQ_API_KEY` | (required) | Read once at startup; the app refuses to start without it. On Cloud Run it comes from Secret Manager. |
+| `GROQ_API_KEY` | (required) | Read once at startup. Without it the eval runner stops, and the API starts but `/health` returns 503 with the reason and `/ask` is refused. On a host it is a secret set in the host's dashboard, never in the image. |
 | `PRIMARY_MODEL` | `openai/gpt-oss-120b` | The first model tried. A replacement must support strict structured outputs. |
 | `FALLBACK_MODEL` | `openai/gpt-oss-20b` | Used when the primary fails (timeout, rate limit, server error, invalid JSON, empty reply). |
 | `AS_OF_DATE` | `2026-12-04` in `.env.example`; blank means the real date | "Today" for the 6-month and 90-day rules. Keep it pinned for repeatable answers. |
 | `TOOL_FAILURE_SEED` | blank (truly random) | Set a number to make the 1-in-12 account timeouts repeat the same way, for example when recording a demo. The eval runner uses its own fixed seed. |
 | `EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` | The fastembed model for dense retrieval. |
 | `FASTEMBED_CACHE_PATH` | `.fastembed_cache` | Where the embedding model is stored. |
+| `EMBEDDING_THREADS` | blank (fastembed's default: a thread per core); `1` in the Docker image | ONNX threads for the embedding model. On a fraction of a CPU, one thread is far faster ([D39](docs/DECISIONS.md)). |
+| `PORT` | `8000` in the image | The port the API listens on. Render uses `10000`, and `render.yaml` sets it. |
+| `DEMO_TOKEN` | blank (open demo) | If set, `/ask` needs it in an `X-Demo-Token` header. The page has a field for it. |
+| `ASK_LIMIT_PER_CLIENT_PER_MINUTE` | `5` | Questions one client may ask per minute. |
+| `ASK_LIMIT_PER_MINUTE` | `6` | Questions all clients together may ask per minute. It keeps the API under Groq's 8,000 tokens a minute per model. |
+| `ASK_LIMIT_PER_DAY` | `150` | Questions all clients together may ask per day, to protect the key's daily limits. |
 
-A blank `PRIMARY_MODEL` or `FALLBACK_MODEL` uses the default.
+A blank `PRIMARY_MODEL` or `FALLBACK_MODEL` uses the default. The last four only matter for the API; they protect the Groq key behind a public URL.
 
 ### Commands
 
-**Offline tests.** These need no key or network (682 tests):
+**Offline tests.** These need no key or network (743 tests):
 ```bash
 uv run pytest -m "not live"
 ```
@@ -424,34 +431,65 @@ uv run python evals/run_evals.py --min-pass-rate 0.9
 uv run python scripts/spike_groq.py
 ```
 
-**Ask one question as any customer** (CUST-2000 to CUST-2009), until the API exists:
+**The API and demo page, without Docker.** Open http://localhost:8000:
 ```bash
-uv run python - <<'EOF'
-from datetime import date
-from grounded_agent import config
-config.load_env_file()
-from grounded_agent.llm.groq_client import groq_llm_from_env
-from grounded_agent.orchestration.graph import Deps, run_turn
-from grounded_agent.retrieval.corpus import load_corpus
-from grounded_agent.retrieval.dense import FastEmbedEmbedder
-from grounded_agent.retrieval.hybrid import build_retriever
-from grounded_agent.tools.queues import load_queues
-corpus = load_corpus()
-deps = Deps(llm=groq_llm_from_env(), corpus=corpus, queues=load_queues(), as_of=date(2026, 12, 4),
-            retriever=build_retriever(corpus, FastEmbedEmbedder()))
-result = run_turn(deps, customer_id="CUST-2007", question="What is the markup if I use my card in Singapore?")
-print(result.response.model_dump_json(indent=2))
-print(result.trace.to_dict()["totals"])
-EOF
+uv run uvicorn api.main:app --reload
 ```
 
-**Rate limits.** This key allows 8,000 tokens a minute and 1,000 requests a day per model, and a turn uses about 2,200 tokens. Don't run the eval suite and other live calls at the same time: they share the limit, and calls would spill onto the fallback model or be rate-limited.
+**The whole app in Docker,** the same image a host runs. It reads the key from `.env` at run time and is capped at 512 MB, the size of Render's free instance. Open http://localhost:8000:
+```bash
+docker compose up --build
+```
 
-**Not built yet:** the HTTP API (`/ask`, `/health`), the web page, `docker compose up`, and the Cloud Run deploy script.
+**Ask one question over HTTP.** The reply is the verified response plus a trace summary: each step's time, and each LLM call's model, prompt version and tokens:
+```bash
+curl -s localhost:8000/ask -H 'Content-Type: application/json' -d '{"customer_id": "CUST-2007", "question": "What is the markup if I use my card in Singapore?"}'
+```
+
+The API has four routes:
+- `GET /` is the demo page.
+- `GET /health` returns 200 when the agent is ready, or 503 with the reason.
+- `GET /customers` lists the demo customer ids.
+- `POST /ask` runs one turn.
+
+The customer id comes from the request body, which stands in for a signed-in session; the LLM never chooses it. The full trace, with the planner's notes and quarantined chunks, goes to the container log as one JSON line per turn. The API response leaves those notes out, because they can reveal internal facts such as a vulnerable-customer flag ([D39](docs/DECISIONS.md)).
+
+**Rate limits.** This key allows 8,000 tokens a minute and 1,000 requests a day per model, and a turn uses about 2,200 tokens. Don't run the eval suite and other live calls at the same time: they share the limit, and calls would spill onto the fallback model or be rate-limited. A deployed demo uses the same key, so pause it during an eval run.
+
+### Run it on the web for free
+
+`docker compose` runs the app on one machine; it doesn't publish it. To put it on the web, a host runs the same `Dockerfile`. This repo is set up for **Render's free web service** ([D39](docs/DECISIONS.md)):
+- 0.1 CPU and 512 MB RAM.
+- It sleeps after 15 minutes without traffic, and the next visitor waits while it wakes.
+- 750 free instance hours a month.
+
+**Steps:**
+1. Push this repository to GitHub.
+2. In the Render dashboard, choose **New → Blueprint** and pick the repository. Render reads [render.yaml](render.yaml): one Docker web service on the free plan in Singapore, with `/health` as its health check.
+3. When Render asks, paste your Groq key into `GROQ_API_KEY`. Optionally set `DEMO_TOKEN` to keep the demo private. The key lives only in Render's settings, never in the repo or the image.
+4. Wait for the first build. The service gets a public `https://…onrender.com` URL.
+
+**Measured locally at Render's size** (`docker run --cpus 0.1 -m 512m`):
+
+| | Result |
+|---|---|
+| Startup | 45 s to healthy: loading the model and embedding the corpus. Render adds its own wake-up time after a sleep. |
+| A routing turn | 3 s, mostly the Groq call |
+| Memory | about 275 MB of the 512 MB, idle and after questions |
+| Image contents | the virtualenv is 291 MB and the embedding model 65 MB; no `.env` or key inside |
+
+**What protects the key:** the per-client and global rate limits above, and the optional demo token. When a limit is hit, the API answers 429 with a `Retry-After` header before any Groq call is made.
+
+**Other hosts.** The image also runs on Google Cloud Run, which has a monthly free allowance but needs a billing account. Hugging Face Docker Spaces were once free, but users report that they now need a paid plan.
 
 ### Project layout
 
 ```
+api/              FastAPI app (/ask, /health, /customers, the page), rate limits
+web/              index.html, the demo page
+Dockerfile        one image for docker compose and any container host
+docker-compose.yml  local run, capped at Render's free size
+render.yaml       Render Blueprint: free Docker web service
 src/grounded_agent/
   tools/          get_account_state, raise_service_request, POL-SVC-006 queue parser
   retrieval/      corpus loading and governance, BM25, dense, hybrid (RRF), injection scan
@@ -464,7 +502,7 @@ src/grounded_agent/
 evals/            cases.csv, run_evals.py, results/
 scripts/          spike_groq.py
 tests/            unit/ (offline), live/ (Groq), fakes.py
-docs/             DECISIONS.md (D1–D31), spikes/, ARCHITECTURE, BREAK, SCALE, DEMO_SCRIPT
+docs/             DECISIONS.md (D1–D39), spikes/, ARCHITECTURE, BREAK, SCALE, DEMO_SCRIPT
 data/             supplied corpus, accounts, tool contracts, seed cases (read-only)
 ```
 

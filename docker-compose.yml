@@ -1,0 +1,32 @@
+# Run the whole app on your machine with the same image a host runs:
+#
+#   docker compose up --build        then open http://localhost:8000
+#
+# The Groq key is read from .env at run time (see .env.example); it is never baked into the
+# image. The memory limit matches Render's free instance, so if it runs here it fits there.
+
+services:
+  agent:
+    build: .
+    image: grounded-agent:local
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "8000"
+      # Pinned so date-based rules match the evals (D7). Blank means the real clock.
+      AS_OF_DATE: ${AS_OF_DATE:-2026-12-04}
+    mem_limit: 512m
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
