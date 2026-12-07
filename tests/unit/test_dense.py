@@ -1,8 +1,11 @@
 """Dense (embedding) search mechanics, using a hashing embedder instead of the real model."""
 
+import sys
+import types
+
 import pytest
 
-from grounded_agent.retrieval.dense import DenseIndex
+from grounded_agent.retrieval.dense import DenseIndex, FastEmbedEmbedder
 from tests.fakes import HashingEmbedder
 
 
@@ -33,3 +36,22 @@ def test_normalises_vectors_from_an_embedder_that_does_not(corpus):
     index = DenseIndex(corpus.chunks, HashingEmbedder(scale=7.0))
     _, cosine = index.search(target.index_text)[0]
     assert cosine == pytest.approx(1.0)
+
+
+def test_fastembed_gets_the_configured_thread_count(monkeypatch):
+    """EMBEDDING_THREADS reaches the ONNX model. A stand-in fastembed module records the
+    arguments, so no model loads here."""
+    seen: dict = {}
+
+    class RecordingTextEmbedding:
+        def __init__(self, **kwargs) -> None:
+            seen.update(kwargs)
+
+    fake = types.SimpleNamespace(TextEmbedding=RecordingTextEmbedding)
+    monkeypatch.setitem(sys.modules, "fastembed", fake)
+    monkeypatch.setenv("EMBEDDING_THREADS", "1")
+    FastEmbedEmbedder()
+    assert seen["threads"] == 1
+    monkeypatch.delenv("EMBEDDING_THREADS")
+    FastEmbedEmbedder()
+    assert seen["threads"] is None  # fastembed's own default

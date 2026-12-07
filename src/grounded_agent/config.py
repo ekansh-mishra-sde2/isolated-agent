@@ -16,6 +16,11 @@ EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
 EMBEDDING_CACHE_DIR = Path(os.environ.get("FASTEMBED_CACHE_PATH", _REPO_ROOT / ".fastembed_cache"))
 
 
+def embedding_threads() -> int | None:
+    """ONNX threads for the embedding model (EMBEDDING_THREADS); None leaves it to fastembed."""
+    raise NotImplementedError
+
+
 def tool_failure_seed() -> int | None:
     """Seed for the simulated account-service timeout; None means truly random."""
     raw = os.environ.get("TOOL_FAILURE_SEED", "").strip()
