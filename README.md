@@ -561,4 +561,4 @@ The whole build was test-first. For each part, the failing tests were committed 
 ## Demo
 
 - **Live:** https://grounded-card-agent.onrender.com. Pick a customer, type a question or click an example, and see the reply, its citations and the trace.
-- **Video:**https://youtu.be/Pot0D37IfhU
+- **Video:** https://youtu.be/Pot0D37IfhU
