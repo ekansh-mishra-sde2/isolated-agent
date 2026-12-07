@@ -481,7 +481,12 @@ def test_with_every_llm_call_failing_the_customer_gets_a_safe_refusal_and_a_huma
     assert turn.span("respond")["fallback"] == "safe_refusal"
 
 
-def test_invalid_intake_output_still_answers_a_general_question(run):
+def test_invalid_intake_output_is_not_guessed_and_goes_to_a_human(run):
+    """D37 replaces D24's default: POL-SVC-006 sends a request that cannot be categorised with
+    confidence to GENERAL ("guessing a category is a defect"). Without an intent no rule can
+    apply, so the LLM does not answer either: the safe refusal and a GENERAL request, as when
+    the LLM is down. This was "still answers a general question", which let account questions
+    run as open questions when intake failed (judge run 3, L1)."""
     turn = run(
         "CUST-2007",
         "What is the markup if I use my card in Singapore?",
@@ -489,8 +494,10 @@ def test_invalid_intake_output_still_answers_a_general_question(run):
         responder=[draft(("The foreign currency markup is 3.5%.", ["POL-FEE-007#1"]))],
         hits=["POL-FEE-007#1"],
     )
-    assert turn.response.outcome == "answer"
     assert turn.span("intake")["intent"] == "general_policy"
+    assert turn.llm.calls("responder") == []
+    assert turn.response.outcome == "refuse"
+    assert turn.response.service_request.queue == "GENERAL"
 
 
 def test_a_failed_service_request_tells_the_customer_nothing_was_logged(run):
