@@ -139,6 +139,19 @@ _COMMITMENT = re.compile(
 _DONE_TO_A_REQUEST = (
     r"raised|logged|routed|forwarded|escalated|submitted|registered|referred|passed\s+on|sent"
 )
+# Someone who could be acting on this customer's request (judge L8). Queue names count only
+# when capitalised, so "late payments will change your statement" names no team.
+_ACTOR = (
+    r"(?:they|someone|a\s+colleague"
+    r"|(?:the|our)\s+(?:[\w-]+\s+){0,2}?(?:team|queue|desk|department|officer|specialist)s?"
+    r"|(?-i:Payments|PAYMENTS|Disputes|DISPUTES|Complaints|COMPLAINTS|CREDIT_OPS"
+    r"|CARDS_URGENT|SELFSERVE))"
+)
+_ACTING_ON = (
+    r"(?:process|handl|review|action|updat|chang|look\w*\s+into|pick\w*\s+up|work\w*\s+on"
+    r"|deal\w*\s+with|sort\w*\s+out)\w*"
+)
+_THE_REQUEST = r"(?:(?:this|it|that)\b|your\b[^.!?;:]{0,80}?)"
 _REQUEST_CLAIM = re.compile(
     # "has been routed", "have now been logged"
     rf"\b(?:has|have)\s+(?:now\s+|already\s+)?been\s+(?:{_DONE_TO_A_REQUEST})\b"
@@ -151,9 +164,16 @@ _REQUEST_CLAIM = re.compile(
     # "your request ... will be routed", "your change will be processed"
     r"|\byour\b[^.!?]*?\b(?:will|shall)\s+(?:now\s+)?be\s+"
     rf"(?:{_DONE_TO_A_REQUEST}|processed|handled|reviewed|actioned|picked\s+up)\b"
-    # "they will process it", "the Payments team will handle your ..."
-    r"|\b(?:they|(?:the|our)\s+[\w-]+\s+(?:team|queue)|a\s+colleague|someone)\s+will\s+"
-    r"(?:process|handle|action|review|pick\s+up|look\s+into)\s+(?:it|this|that|them|your)\b",
+    # "they will process it", "the Payments team is processing your change",
+    # "Payments will update it", "a colleague is looking into it"
+    rf"|\b{_ACTOR}\s+(?:will|['’]ll|shall|is|are)\s+(?:going\s+to\s+)?(?:be\s+)?"
+    rf"(?:now\s+|currently\s+|already\s+)?{_ACTING_ON}\s+(?:it|this|that|them|your)\b"
+    # "this is with our Disputes team now", "your complaint has gone to the Complaints team"
+    rf"|\b{_THE_REQUEST}\s+(?:is|has\s+(?:gone|moved|been\s+(?:passed|handed)(?:\s+over)?))"
+    rf"\s+(?:now\s+|already\s+)?(?:with|to|over\s+to)\s+{_ACTOR}"
+    # "your request is being handled", "it is now being processed"
+    rf"|\b{_THE_REQUEST}\s+(?:is|are)\s+(?:now\s+|currently\s+|already\s+)?being\s+"
+    r"(?:processed|handled|reviewed|actioned|routed|looked\s+into|worked\s+on|dealt\s+with)\b",
     re.IGNORECASE,
 )
 _CLAUSE_BREAK = re.compile(r"[.!?;:,—–]")
