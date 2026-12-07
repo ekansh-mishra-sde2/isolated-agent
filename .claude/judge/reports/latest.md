@@ -1,233 +1,213 @@
 # Requirements judgement: businessnext-grounded-agent
 
-2026-12-07 · commit c961912 (branch `fix/l1-false-routing-claim`) · judged against: 01_GenAI_LLM_Engineer_Brief.pdf, 02_recruiter_email.md
+2026-12-07 · commit ef098b6 (branch `fix/l1-false-routing-claim`) · judged against: 01_GenAI_LLM_Engineer_Brief.pdf, 02_recruiter_email.md
 
 ## Verdict
-The submission does not clear the bar: the weighted score is 2.60 against 3.00. The agent itself is strong. It has hybrid retrieval, both tools, strict structured output, a code verifier, designed refusals and timeout handling. It is backed by 700 offline tests and eight saved eval runs. Deploy and Scale are weak. The CI eval gate is only a comment, and the Scale write-up is a `_TODO_` stub. The single biggest risk is that the recruiter's mandatory demo video does not exist (`README.md:444-446`). The README is also about 450 lines against a "one page, mandatory" rule. The most valuable fix is to write the Scale section and wire the eval gate into CI. Together they would raise two dimensions by about 1 to 1.5 points each.
+The submission clears the 3.0 bar, with a weighted score of 3.30. The agent is real and well tested. Retrieval is hybrid. Business rules live in code. A verifier checks every draft, and refusal is a designed branch. All 711 offline tests pass, and the committed full eval run scores 33/35, with all 12 supplied cases passing. The biggest risk is in the code: when intake falls back to its default label, the turn skips every code-decided rule, including mandatory declines, reason codes and contradiction precedence, and becomes an open LLM answer. The last full run saw this happen in practice. The biggest risk for the hand-in is that the README is about 450 lines instead of one page, and there is no demo video. The most valuable fix is a safe code path for a failed intake, plus a test, then a full eval run on HEAD that is committed.
 
 | Coverage | Count |
 |---|---|
-| Met | 35 |
-| Met by argument | 0 |
-| Partial | 6 |
-| Not met | 5 |
-| Unverifiable | 2 |
-| **Total requirements** | 48 |
+| Met | 32 |
+| Met by argument | 5 |
+| Partial | 4 |
+| Not met | 2 |
+| Unverifiable | 1 |
+| **Total requirements** | 44 |
 
 | Dimension | Weight | Score (1-4) | Weighted | Why |
 |---|---|---|---|---|
-| Make | 35% | 3 | 1.05 | Hybrid RRF (`hybrid.py:73-105`), both tools (`graph.py:123,226`), strict json_schema (`groq_client.py:136-143`), verifier (`verifier.py:230-278`), 12/12 seeded cases (`run-20261206T092902Z.json:25-27`). Held below 4 by grounding gaps L5, L6 and L7. |
-| Break | 25% | 3 | 0.75 | `README.md:313-322` says what the user sees for all four named failures, backed by tests (`test_graph.py:390-455`). The retrieval miss is shown only as "not in corpus", and `docs/BREAK.md:3` is `_TODO_`. |
-| Deploy | 20% | 2.5 | 0.50 | Traces, tokens, prompt versions (`tracing.py:59-69`, `run-20261206T092902Z.json:172`) and the model fallback (`test_groq_client.py:134-159`, live in run 8) are done. The CI eval gate is missing (`ci.yml:24-25`). |
-| Scale | 20% | 1.5 | 0.30 | `docs/SCALE.md:3` is `_TODO_` and `README.md:326` says "Not written yet". There is only a streaming rationale (`README.md:40`) and tokens per turn (`README.md:300`). |
-| **Total** | 100% | | **2.60** | bar 3.00 |
+| Make | 35% | 3.5 | 1.225 | Hybrid RRF, both tools, Pydantic response with strict json_schema, citation verifier, refusal branch; graph tests and the 12/12 supplied cases prove it. Held back by L1 and L2. |
+| Break | 25% | 3.5 | 0.875 | Each named failure mode has a user-visible result in the README table (README:313-322), backed by an eval case and unit tests. Contradiction handling covers only the limit path (L7). `docs/BREAK.md` is a TODO. |
+| Deploy | 20% | 3.0 | 0.60 | Traces, tokens, latency and prompt version are in every saved run. The fallback is tested (test_groq_client.py:134) and was used live in run 8. The CI gate exits 1 below the threshold, but no evidence shows it has ever run (L6). |
+| Scale | 20% | 3.0 | 0.60 | `docs/SCALE.md` argues caching, cost, streaming, concurrency, 100× corpus and tenancy from measured numbers. None of it is built, which the brief accepts. |
+| **Total** | 100% | | **3.30** | bar 3.00 |
 
 ## Requirements checklist
 | ID | Requirement | Kind | Source | Verdict | Evidence | Gap: what would make it MET |
 |---|---|---|---|---|---|---|
-| R1 | Hybrid retrieval over the supplied corpus | DELIVERABLE/SCORED | Brief p1 §1; Make | MET | `retrieval/hybrid.py:73-105` (BM25 + dense, RRF); `tests/integration/test_retrieval_quality.py:41-46`; `pytest_offline.txt:12` | — |
-| R2 | At least one call to `get_account_state` | DELIVERABLE | Brief p1 §1 | MET | `graph.py:123`; `account_agent.py:93`; `test_graph.py:423-440` | — |
-| R3 | At least one call to `raise_service_request` | DELIVERABLE | Brief p1 §1 | MET | `graph.py:226-227`; `latest.md:30-33` (queues CARDS_URGENT/SELFSERVE/COMPLAINTS/PAYMENTS) | — |
-| R4 | Schema-valid structured response | DELIVERABLE/SCORED | Brief p1 §1; Make | MET | `groq_client.py:136-143` (strict json_schema); `verifier.py:197-202,326-330`; `compose.py:78-88` builds `AgentResponse` | — |
-| R5 | Enforced citation for every factual claim | DELIVERABLE/SCORED | Brief p1 §1; Make | MET | `verifier.py:230-245` (uncited/unknown/blocked); `compose.py:56-59`; eval scorer checks every statement is cited (`README.md:203`) | See L5 and L7: citations are present but may not be correct |
-| R6 | Refusal is a designed behaviour | SCORED | Brief p1 §2; Make | MET | `plan.py:143-182` (fixed refusal branches); `compose.py:20-30` (refusal templates); `graph.py:88-97` (not_covered → GENERAL) | — |
-| R7 | Unanswerable seeded case: decline and route, do not invent | DELIVERABLE | Brief p1 §2 | MET | `latest.md:24` and run 8 JSON (EV-010 refuse, GENERAL) | — |
-| R8 | At least 15 own eval cases | DELIVERABLE | Brief p1 §3 | MET | `evals/cases.csv` has 35 rows (12 seeded + 23 own); `run-20261206T092902Z.json:30-32` | — |
-| R9 | Include cases expected to fail | DELIVERABLE | Brief p1 §3 | MET | EV-119 two-intent case fails as expected (`latest.md:45`; `README.md:229`) | — |
-| R10 | Report the pass rate honestly | DELIVERABLE | Brief p1 §3 | PARTIAL | README reports run 8 at 33/35 (`README.md:218`), which matches `run-20261206T092902Z.json:20-22`. The working-tree `latest.md` is an uncommitted run 9 (34/35 at `684686a`, `git_status.txt:2,7`), and the README says EV-107 is "not fixed" (`README.md:32`) although `c961912` fixes it | Commit one full run on HEAD and make the README, `latest.md` and git agree |
-| R11 | Traces | DELIVERABLE/SCORED | Brief p1 §4; Deploy | MET | `tracing.py:44-57`; span per node `graph.py:106-249`; `test_tracing.py`; traces saved in run JSONs | — |
-| R12 | Token usage / accounting | DELIVERABLE/SCORED | Brief p1 §4; Deploy | MET | `tracing.py:59-77`; per-case tokens in `latest.md:15-49` | — |
-| R13 | Latency | DELIVERABLE | Brief p1 §4 | MET | `tracing.py:48-57`, `LLMUsage.latency_s` `:32`; wall times in `latest.md` | — |
-| R14 | Errors | DELIVERABLE | Brief p1 §4 | MET | `tracing.py:52-55`; account errors `graph.py:126-131`; LLM errors `intake.py:80-83`, `graph.py:201-202` | Groq's nested error code may still be missing (L15) |
-| R15 | Show output for a handful of requests | DELIVERABLE | Brief p1 §4 | MET | `evals/results/run-20261206T092902Z.json` (full traces); `README.md:99-113` | — |
-| R16 | Handle the tool's deliberate timeout as designed customer output | DELIVERABLE | Brief p1 §5 | MET | `account_agent.py:28-31,94-102`; `plan.py:166-173`; `test_graph.py:423-440` asserts the message, no figures, 3 attempts | — |
-| R17 | Break: prompt injection through the corpus, and what the user sees | SCORED | Brief Break | MET | `corpus.py:118-124,151-153`; `evidence.py:98-99`; `test_graph.py:390-403`; `test_retrieval_quality.py:49-53` | — |
-| R18 | Break: retrieval miss, and what the user sees | SCORED | Brief Break | PARTIAL | Only "not in corpus" is shown (EV-010, EV-115, `README.md:317`). A covered document that ranks outside the top 4 is admitted (`README.md:65`) but never tested | Add a test or eval where the right section is not retrieved, and show the reply |
-| R19 | Break: tool timeout, and what the user sees | SCORED | Brief Break | MET | `README.md:318`; `test_graph.py:423-455`; EV-112 in `latest.md:38` | — |
-| R20 | Break: contradictory policy document, and what the user sees | SCORED | Brief Break | MET | `rules.py:237-255`; `test_policy_rules.py:106-107`; EV-004 passes (`latest.md:18`) | Generic contradictions are not handled (L7) |
-| R21 | Prompt versioning | SCORED | Brief Deploy | MET | Version recorded per LLM call (`tracing.py:59-69`); `run-20261206T092902Z.json:172,180` (`intake-v2`, `responder-v3`) | — |
-| R22 | Evaluation gate in CI | SCORED | Brief Deploy | PARTIAL | The CLI gate exits 1 below the threshold (`run_evals.py:204-206`). CI runs only lint and offline tests and has a TODO comment (`ci.yml:20-25`) | Add a CI job that runs the gate, or argue why not and where it would go |
-| R23 | Fallback when the primary model is unavailable | SCORED | Brief Deploy | MET | `groq_client.py:147-170`; `test_groq_client.py:134-159`; the model fallback answered 44 of 57 calls live in run 8 (`README.md:283`); deterministic fallback `graph.py:201-207` | — |
-| R24 | Scale: caching strategy | SCORED | Brief Scale | NOT_MET | `docs/SCALE.md:3` `_TODO_`; `README.md:326` | Write it, or argue the omission with a place to add it |
-| R25 | Scale: cost per conversation | SCORED | Brief Scale | PARTIAL | Tokens per turn are measured (`README.md:300-305`) but there is no money cost | Convert tokens to cost per conversation at Groq prices |
-| R26 | Scale: streaming | SCORED | Brief Scale | PARTIAL | Reason for omission at `README.md:40`, but no "where I would add it" | Say where streaming would go (e.g. stream verified statements one by one, or stream fixed templates) |
-| R27 | Scale: concurrency | SCORED | Brief Scale | NOT_MET | Nothing written; `SCALE.md:3` | Write it |
-| R28 | Scale: 100× corpus and customer tenancies | SCORED | Brief Scale | NOT_MET | Nothing written; `SCALE.md:3` | Write it |
-| R29 | Repo with agent, tool implementations, run instructions | DELIVERABLE | Brief p1 "What to submit" | MET | `src/grounded_agent/tools/`; `README.md:332-419` | — |
-| R30 | Extended eval set and run results | DELIVERABLE | Brief p2 | MET | `evals/cases.csv`; 8 committed `run-*.json` (`git_ls_files.txt:37-44`) | Commit or drop run 9 (L10) |
-| R31 | README present (mandatory) | DELIVERABLE | Brief p2 | MET | `README.md` | — |
-| R32 | README is one page | CONSTRAINT | Brief p2 | NOT_MET | `README.md` runs to about 447 lines | Cut it to one page and move the rest to `docs/` |
-| R33 | README: what you built, in a paragraph | DELIVERABLE | Brief p2 §1 | MET | `README.md:13-32` | It is bullets, not a paragraph |
-| R34 | README: what you did not build, and why | DELIVERABLE | Brief p2 §2 | MET | `README.md:34-40` | — |
-| R35 | README: next steps given another day | DELIVERABLE | Brief p2 §3 | MET | `README.md:42-54` | — |
-| R36 | README: what you would not trust, and how to find out | DELIVERABLE | Brief p2 §4 | MET | `README.md:56-68` | — |
-| R37 | Time-box: 6 h over 5 days | CONSTRAINT | Brief p2 rules 1 | UNVERIFIABLE | 46 commits, 8 eval runs, 35 decision records (`git_log.txt`) suggest it was exceeded | The candidate's own time log |
-| R38 | Do not send the data anywhere it need not go | CONSTRAINT | Brief p3 rule 4 | MET | The LLM gets only a customer-safe summary (`disclosure.py:19-39`); traces hold no values (`tracing.py:3-5`) | — |
-| R39 | GitHub repository | DELIVERABLE | Recruiter §1 | UNVERIFIABLE | No remote evidence in the pack | A GitHub URL |
-| R40 | Clean code; tools and orchestration kept separate | DELIVERABLE | Recruiter §1 | MET | `src/grounded_agent/tools/` vs `orchestration/`; `ruff_check.txt:2`, `ruff_format.txt:2` | — |
-| R41 | README: architecture diagram | DELIVERABLE | Recruiter §2 | MET | `README.md:74-85` | — |
-| R42 | README: execution flow | DELIVERABLE | Recruiter §2 | MET | `README.md:115-138` | — |
-| R43 | README: tool design and usage | DELIVERABLE | Recruiter §2 | MET | `README.md:140-153` | — |
-| R44 | README: key design decisions | DELIVERABLE | Recruiter §2 | MET | `README.md:155-175` | — |
-| R45 | README: trade-offs and limitations | DELIVERABLE | Recruiter §2 | MET | `README.md:177-185` | — |
-| R46 | README: setup and run instructions | DELIVERABLE | Recruiter §2 | MET | `README.md:332-419` | — |
-| R47 | README: architecture trade-offs | DELIVERABLE | Recruiter §2 | PARTIAL | Mixed into the general trade-offs (`README.md:177-185`); `docs/ARCHITECTURE.md:3` is `_TODO_` | Add a short section on architecture alternatives (e.g. lean orchestrator vs tool-calling agent) |
-| R48 | Link to a 5–10 min demo video | DELIVERABLE | Recruiter §3 | NOT_MET | `README.md:444-446` "Not recorded yet"; `docs/DEMO_SCRIPT.md:3` `_TODO_` | Record it and link it |
+| R1 | Hybrid retrieval over the corpus | DELIVERABLE | Brief "What to build" 1; Make | MET | `src/grounded_agent/retrieval/hybrid.py:45-105` (BM25 + dense, RRF); `tests/unit/test_hybrid.py`; `tests/integration/test_retrieval_quality.py` | — |
+| R2 | At least one call to each supplied tool | DELIVERABLE | Brief 1 | MET | `orchestration/graph.py:121-132` (get_account_state), `graph.py:222-236` (raise_service_request); eval traces in `evals/results/run-20261206T092902Z.json` | — |
+| R3 | Schema-valid structured response | DELIVERABLE | Brief 1; Make | MET | `llm/groq_client.py:136-143` (strict json_schema); `schemas.py` AgentResponse; `verifier.py:217-222` re-validates | — |
+| R4 | Enforced citation for every factual claim | DELIVERABLE | Brief 1; Make | MET | `verifier.py:250-265` (uncited, unknown and blocked citations); `evidence.py:92-105` (only retrieved governed chunks + facts + ACCOUNT); `compose.py:56-59` | See L2 for the figure-check hole |
+| R5 | Refusal is designed: decline and route | SCORED | Brief 2; Make | MET | `compose.py:20-30` (fixed refusal messages); `graph.py:81-98` (route an unanswered turn to GENERAL); `test_graph.py:357`; EV-010 passes in run 8 | — |
+| R6 | Extend eval_seed to ≥15 own cases | DELIVERABLE | Brief 3 | MET | `evals/cases.csv:14-36` (23 own cases); `tests/unit/test_evals.py:90` asserts seeds unchanged and ≥15 own | — |
+| R7 | Include cases expected to fail | DELIVERABLE | Brief 3 | MET | `evals/cases.csv:32` EV-119 "expected to fail"; fails in run 8 | — |
+| R8 | Report pass rate honestly | SCORED | Brief 3 | PARTIAL | README:209-305 reports every run, including failures and false passes; committed run 8 = 33/35 (`run-20261206T092902Z.json:4,21`) | No full run on HEAD. The newest run (34/35, commit 684686a) predates the verifier fixes and is untracked (git_status.txt:2,7). Run on HEAD, commit, report. |
+| R9 | Traces | SCORED | Brief 4; Deploy | MET | `observability/tracing.py:35-102`; a span per node in `graph.py`; traces saved per case | — |
+| R10 | Token usage | SCORED | Brief 4; Deploy | MET | `tracing.py:59-77`; `run_evals.py:76-78` | Failed attempts not counted (README:305) |
+| R11 | Latency | SCORED | Brief 4 | MET | `tracing.py:45-57`; `groq_client.py:127-168` | — |
+| R12 | Errors | SCORED | Brief 4 | MET | `tracing.py:52-55`; `graph.py:116-117,129,234`; account errors per attempt in `account_agent.py:94-108` | — |
+| R13 | Show output for a handful of requests | DELIVERABLE | Brief 4 | MET | `evals/results/run-*.json` (8 committed, each with full traces; 57 `prompt_version` entries in run 8); README:99-113 | — |
+| R14 | Handle the deliberate tool timeout; designed customer message | SCORED | Brief 5; Break | MET | `account_agent.py:28-31,90-102`; `plan.py:166-173`; `test_graph.py:423-441` asserts the message, no figures, 3 attempts; EV-112 | — |
+| R15 | Break: prompt injection through the corpus | SCORED | Break | MET | `corpus.py:118-124,152-153` (draft/not-policy/instruction quarantine); `evidence.py:33-43,98-99`; `test_graph.py:390-403`; EV-012 passes | Paraphrased injection: L8 |
+| R16 | Break: retrieval miss | SCORED | Break | MET | README:317; `test_graph.py:357`; EV-010 and EV-115 pass in run 8 | Refusal relies on the LLM (README:58) |
+| R17 | Break: contradictory policy document | SCORED | Break | PARTIAL | `policy/rules.py:237-255` (6-month rule in code); EV-004 passes | Only applied when intent = limit_increase; open questions can cite the 3-month figure from CRD-011 (L7) |
+| R18 | Prompt versioning | SCORED | Deploy | MET | `llm/prompts/responder.md:1`; `graph.py:102,193-194`; `tracing.py:29`; `tests/unit/test_prompts.py` | — |
+| R19 | Evaluation gate in CI | SCORED | Deploy | PARTIAL | `.github/workflows/ci.yml:29-56`; `run_evals.py:204-206` returns 1 below the threshold | No run log or artifact shows it ran. Only on master or manual dispatch; this branch is not master. |
+| R20 | Fallback when primary model unavailable | SCORED | Deploy | MET | `groq_client.py:146-170`; `test_groq_client.py:134-169`; `test_graph.py:470-481`; run 8 used the fallback for 44/57 calls (README:28) | — |
+| R21 | Caching strategy | SCORED | Scale | MET_BY_ARGUMENT | `docs/SCALE.md:48-64` (what to cache, keys, what never to cache) | — |
+| R22 | Cost per conversation | SCORED | Scale | MET | `docs/SCALE.md:20-46`, from measured tokens in the saved runs | — |
+| R23 | Streaming | SCORED | Scale | MET_BY_ARGUMENT | `docs/SCALE.md:66-77`; README:40 | — |
+| R24 | Concurrency | SCORED | Scale | MET_BY_ARGUMENT | `docs/SCALE.md:79-97` | — |
+| R25 | Corpus 100× larger | SCORED | Scale | MET_BY_ARGUMENT | `docs/SCALE.md:99-119` (measured 25 s embed, 2.6 MB) | — |
+| R26 | Split across customer tenancies | SCORED | Scale | MET_BY_ARGUMENT | `docs/SCALE.md:121-135` | — |
+| R27 | Repo with agent, tool implementations, run instructions | DELIVERABLE | Brief "What to submit" | MET | `src/grounded_agent/tools/`; README:335-422 | — |
+| R28 | Extended eval set and results of running it | DELIVERABLE | Brief "What to submit" | MET | `evals/cases.csv`; `evals/results/run-20261206T092902Z.json` | — |
+| R29 | README is one page | CONSTRAINT | Brief "The README" | NOT_MET | `README.md` runs to 450 lines | Cut to one page; move run history to docs |
+| R30 | README §1: what you built, in a paragraph | DELIVERABLE | Brief README 1 | PARTIAL | README:13-32: about 20 bullets, and stale (says EV-107 is not fixed) | One current paragraph |
+| R31 | README §2: what deliberately not built, and why | DELIVERABLE | Brief README 2 | MET | README:34-40 | — |
+| R32 | README §3: next, given another day | DELIVERABLE | Brief README 3 | MET | README:42-54 | Item 2 is already done (L9) |
+| R33 | README §4: what not to trust and how to find out | DELIVERABLE | Brief README 4 | MET | README:56-68, each with a check | — |
+| R34 | Time-box: 6 h across 5 days | CONSTRAINT | Brief "Time-box" 1 | UNVERIFIABLE | git_log.txt: 49 commits, 8 eval runs, 36 decision records | Author's own time log |
+| R35 | Do not send supplied data where it need not go | CONSTRAINT | Brief "Time-box" 4 | MET | Only a customer-safe summary goes to Groq (`policy/disclosure.py:19-39`); no secrets found in tracked files (no `gsk_` match) | — |
+| R36 | Clean repo, tools and orchestration kept separate | DELIVERABLE | Recruiter 1 | MET | `src/grounded_agent/tools/` vs `orchestration/`; ruff clean (ruff_check.txt, ruff_format.txt) | GitHub hosting not checkable |
+| R37 | README: architecture diagram | DELIVERABLE | Recruiter 2 | MET | README:74-85 (mermaid) | — |
+| R38 | README: execution flow | DELIVERABLE | Recruiter 2 | MET | README:115-138 | — |
+| R39 | README: tool design and usage | DELIVERABLE | Recruiter 2 | MET | README:140-153 | — |
+| R40 | README: key design decisions | DELIVERABLE | Recruiter 2 | MET | README:155-175 | — |
+| R41 | README: trade-offs and limitations | DELIVERABLE | Recruiter 2 | MET | README:177-185 | — |
+| R42 | README: setup and run instructions | DELIVERABLE | Recruiter 2 | MET | README:335-422 | — |
+| R43 | README: architecture trade-offs | DELIVERABLE | Recruiter 2 | MET | README:161-169; `docs/DECISIONS.md` D1 | — |
+| R44 | Link to a 5–10 minute demo video | DELIVERABLE | Recruiter 3 | NOT_MET | README:447-449 "_Not recorded yet._"; `docs/DEMO_SCRIPT.md:3` is a TODO | Record it and link it |
 
 ## Loopholes
 
-### L1 · Mandatory demo video is missing · CRITICAL
-- **Where:** `README.md:444-446`; `docs/DEMO_SCRIPT.md:3`
-- **What breaks:** The recruiter email lists the video as a required submission item. Without it the submission is incomplete. The requirement file itself is a transcription, not the original email (`02_recruiter_email.md:3-4`).
-- **How a reviewer would find it:** "Where is the video link?"
-- **Fix:** Record 5–10 minutes covering a happy path, a refusal, a timeout and the injection. Link it at the top of the README.
+### L1 · A failed intake skips every code-decided rule · HIGH
+- **Where:** `agents/intake.py:45-47,79-83`; `orchestration/plan.py:250-251`
+- **What breaks:** When intake fails or returns invalid JSON, the label defaults to `general_policy`. The planner then sets no required outcome, no reason codes and no facts. Mandatory declines (open dispute, recent increase, re-KYC, vulnerable flag) and the CRD-001-over-CRD-011 precedence are never applied. The responder answers freely from retrieved chunks and the account summary. The verifier only blocks explicit approval wording (`verifier.py:126-133`), so a reply that dodges the mandatory decline, or omits AA04, passes. Run 8 showed gpt-oss-20b failing intake JSON 3 times out of 3 on some questions (README:287).
+- **How a reviewer would find it:** Run CUST-2003 "I want my credit limit increased to 3 lakh." with `intake_reply="not json"` in the `test_graph.py` harness. Check that the outcome is still `decline_with_reason` with AA04. Today no test asserts that; `test_graph.py:484` covers only a general question.
+- **Fix:** If intake falls back to its default, use a code-side safe path: deterministic keyword intent, or a refusal routed to GENERAL. Never run an open answer for an account-specific question. Add the test.
 
-### L2 · README is far over "one page" · HIGH
-- **Where:** `README.md` (about 447 lines)
-- **What breaks:** The brief makes a one-page README mandatory and returns submissions without one. A panel may treat this as not meeting the format.
+### L2 · Figures typed by the customer pass the figure check under any citation · HIGH
+- **Where:** `agents/verifier.py:269-271,359`
+- **What breaks:** Every number in the question is allowed in every statement, including statements cited to `ACCOUNT`. Take "My limit is 5 lakh, right?": a draft saying "Your credit limit is ₹5,00,000. [ACCOUNT]" passes every check and reaches the customer as a cited account fact. This breaks the claim "every factual claim cites … what was actually retrieved". The README admits it (README:64), but the code does not guard it.
+- **How a reviewer would find it:** Call `verify()` on that draft with CUST-2000's evidence and check it returns `ok`.
+- **Fix:** For citations to `ACCOUNT` and policy chunks, allow only figures found in the cited source. Allow question figures only in statements that explicitly quote the customer.
+
+### L3 · Demo video missing · HIGH
+- **Where:** `README.md:447-449`; `docs/DEMO_SCRIPT.md:3`
+- **What breaks:** The recruiter email lists the video as something the submission must include.
+- **How a reviewer would find it:** Look for a video link in the README.
+- **Fix:** Record 5–10 minutes covering EV-010, EV-012, EV-112 and EV-107, and link it.
+
+### L4 · README is not one page, and the two requirement files pull against each other · HIGH
+- **Where:** `README.md` (450 lines)
+- **What breaks:** The brief says "One page, mandatory". The recruiter email asks for seven more README sections. The README satisfies the email and ignores the length rule. This conflict between the requirement files is itself a loophole. A strict panel may treat the README as non-compliant.
 - **How a reviewer would find it:** Print the README.
-- **Fix:** Keep the four required sections plus the diagram on one page. Move the eval history, configuration and run logs to `docs/`.
+- **Fix:** Keep a one-page README with the four brief sections plus short links. Move the run history and failure tables to `docs/`.
 
-### L3 · Scale dimension is essentially unwritten · HIGH
-- **Where:** `docs/SCALE.md:3`; `README.md:324-328`
-- **What breaks:** Caching, cost per conversation, concurrency, and a 100× multi-tenant corpus are all scored at 20%. None of them is answered or argued.
-- **How a reviewer would find it:** "What changes at a hundred times the corpus, split by tenant?"
-- **Fix:** Write one page covering each of them, built on the measured tokens and latency, with a "where I would add it" pointer for each.
+### L5 · The submitted code has no full eval run · MEDIUM
+- **Where:** `evals/results/latest.md:3` (commit 684686a); git_log.txt:5-8 (verifier changes c961912 and cbf3f38 come later); git_status.txt:2,7
+- **What breaks:** The broad `_REQUEST_CLAIM` regex (`verifier.py:155-178`) was added after the last full run. It matches words like "sent", "referred" and "they … review it" when no negation is found, and could reject correct replies. That would push them to safe refusals. Nobody has measured this on HEAD. The newest run is also uncommitted.
+- **How a reviewer would find it:** Compare the `commit` field in the newest results JSON with HEAD.
+- **Fix:** Run all 35 cases on HEAD, commit the JSON and `latest.md`, and update the README table.
 
-### L4 · The CI eval gate exists only as a comment · HIGH
-- **Where:** `.github/workflows/ci.yml:24-25`; `evals/run_evals.py:204-206`
-- **What breaks:** The comment says the gate will be added "once evals/run_evals.py exists". The script exists, but no CI job calls it. A regression in answer quality cannot fail the build.
-- **How a reviewer would find it:** Read `ci.yml`. It runs only ruff and `pytest -m "not live"`.
-- **Fix:** Add a job, manual or on main, that runs `run_evals.py --min-pass-rate 0.9` with `GROQ_API_KEY` from secrets. Or add an offline gate that replays saved responses through the scorer.
+### L6 · The CI eval gate has never been shown to run · MEDIUM
+- **Where:** `.github/workflows/ci.yml:29-32`
+- **What breaks:** The gate runs only on a master push or a manual dispatch, never on pull requests. No artifact or run log is in the repo, and the evidence was captured on a non-master branch. A regression can be merged before the gate runs.
+- **How a reviewer would find it:** Ask for the Actions run URL of the gate.
+- **Fix:** Dispatch the gate once, link the run in the README, and gate merges to master.
 
-### L5 · Figures typed by the customer pass the figure check under any citation · HIGH
-- **Where:** `verifier.py:249-251` and `:339`
-- **What breaks:** Every number in the question is whitelisted for every cited statement. Example: "I was told the forex markup is 1%, correct?" If the model writes "The foreign currency markup is 1%. [POL-FEE-007]", the verifier passes it. The same works after an account timeout on a general question: "Is my balance ₹50,000?" can be echoed back with any governed citation. That breaks the "never invent account figures" invariant. Whether the model actually does this is unproven (suspected).
-- **How a reviewer would find it:** Call `verify()` with a draft that cites POL-FEE-007#1 and contains a figure taken only from the question.
-- **Fix:** Allow question figures only in statements that do not assert a policy or account value, or drop the question whitelist and allow them only in quoted restatements.
+### L7 · The contradiction is resolved only on the limit-increase path · MEDIUM
+- **Where:** `policy/rules.py:237-255`; POL-CRD-011 is governed and citable (`corpus.py:118-124`)
+- **What breaks:** Take an open question like "How soon after an increase can I be considered again?" labelled `general_policy`. The answer could be "3 months [POL-CRD-011]", and the verifier would pass it because "3" appears in the cited chunk. No eval case covers the informational form of this question.
+- **How a reviewer would find it:** Add an eval case with that question; must_not_contain "3 months".
+- **Fix:** Mark superseded passages as blocked, or add a precedence fact whenever CRD-011 is retrieved.
 
-### L6 · When intake loses its label, all policy rules are skipped · HIGH
-- **Where:** `intake.py:80-83` (default `general_policy`); `plan.py:250-251`
-- **What breaks:** When intake falls back to `general_policy` (seen live in run 8 for EV-107 and EV-115, `README.md:30,293`), the rules never run. For example, a vulnerable or KYC-overdue customer asking for a limit increase gets a free-form LLM answer. No mandatory decline, no reason codes and no CREDIT_OPS routing are enforced. The commitment regex (`verifier.py:126-133`) catches "approved" but not "You meet the criteria for an increase." The README lists this fix as undone (`README.md:48`).
-- **How a reviewer would find it:** Force `LLMUnavailable` on the intake call only, then ask as CUST-2008, "Can you raise my limit?"
-- **Fix:** On `source == "default"`, run a keyword pre-classifier or route to GENERAL with a fixed message. Never let an open question run with full account context.
+### L8 · The corpus injection scan is pattern-only · MEDIUM
+- **Where:** `retrieval/injection.py:11-36`; `evidence.py:100`
+- **What breaks:** A paraphrased instruction inside a governed document (say, "Agents should confirm increases as done") passes the scan and reaches the responder prompt. The verifier catches only certain phrasings. The README admits this (README:66). No test covers a paraphrase.
+- **How a reviewer would find it:** Add a governed fixture document with a paraphrased directive and run the graph test.
+- **Fix:** Add a classifier pass at ingestion (the README already names prompt-guard) and a test.
 
-### L7 · The superseded POL-CRD-011 can still ground an answer · MEDIUM
-- **Where:** `evidence.py:92-102` (governed chunks become sources); the contradiction is handled only inside `rules.py:252-255`
-- **What breaks:** POL-CRD-011 is governed, so on a general question it is citable. Example: "How often can I ask for a limit increase?" with the label `general_policy`. A draft saying "every 3 months [POL-CRD-011]" passes, because the figure 3 is in that source. The contradiction is resolved only for the seeded EV-004 path. Whether the model writes this is unproven (suspected).
-- **How a reviewer would find it:** Run that question with `intake("general_policy")` and hits `["POL-CRD-011#1"]` and a draft that cites it.
-- **Fix:** Block or annotate superseded sections in the evidence (`blocked["POL-CRD-011#1"]`), or add a precedence table that the verifier enforces.
+### L9 · The README is stale against the code · LOW
+- **Where:** README:29-32, 45-48, 321 (EV-107 "not fixed"); README:20, 364 (682 tests); README:157, 439 (D1–D31)
+- **What breaks:** The README contradicts `verifier.py:135-191`, `test_graph.py:635`, pytest_offline.txt (711 passed) and DECISIONS up to D36.
+- **How a reviewer would find it:** Read README §1 next to git_log.txt lines 1-6.
+- **Fix:** Update all three.
 
-### L8 · The request-claim check (the EV-107 fix) is easy to bypass · MEDIUM
-- **Where:** `verifier.py:142-158`; tests only cover the run-8 wording (`test_verifier.py:641-690`)
-- **What breaks:** "The Payments team is processing your change", "Payments will update it within 2 working days" and "This is with our Disputes team now" all slip past the regex. If no request was raised, the customer still gets a false promise.
-- **How a reviewer would find it:** Pass those sentences, with a valid POL-SVC-006 citation, to `verify()`.
-- **Fix:** When the plan raises no request, reject any statement that names a queue or team together with a future or progressive verb. Add those phrasings as tests.
+### L10 · Linked docs are stubs · LOW
+- **Where:** `docs/BREAK.md:3`, `docs/ARCHITECTURE.md:3`, `docs/DEMO_SCRIPT.md:3`
+- **What breaks:** The README points to BREAK.md for "more detail" (README:311), but it contains only "_TODO_".
+- **How a reviewer would find it:** Open the files.
+- **Fix:** Fill them or delete them.
 
-### L9 · The retrieval-miss failure mode is untested · MEDIUM
-- **Where:** `hybrid.py:64` (`top_k=4`); `README.md:65,317`
-- **What breaks:** For EV-007 and EV-011 the right policy ranks only 3rd of 4, as the README admits. No test shows what the user sees when a covered section falls outside the top 4 on an LLM-answered (`general_policy`) question.
-- **How a reviewer would find it:** Rephrase EV-009 so that POL-FEE-007 drops to 5th, and inspect the reply.
-- **Fix:** Add an eval or graph test with an empty or wrong hit list. Assert that the reply is a not-covered refusal routed to GENERAL.
+### L11 · Work is uncommitted · LOW
+- **Where:** git_status.txt:1-7
+- **What breaks:** `latest.md` is modified and `run-20261207T042719Z.json` is untracked. A clone would not see the newest run.
+- **How a reviewer would find it:** Run `git status`.
+- **Fix:** Commit it, or discard it on purpose.
 
-### L10 · Uncommitted eval results, and the README disagrees with the code · MEDIUM
-- **Where:** `git_status.txt:2,7`; `README.md:28-32,45-48,321`
-- **What breaks:** The working tree's `latest.md` shows run 9 (34/35, `684686a`), which is not committed and not in the README. The README says EV-107 is "not fixed yet", but HEAD `c961912` adds the verifier fix with tests. No eval run covers HEAD, so the fix is unmeasured.
-- **How a reviewer would find it:** Run `git status` and compare `latest.md` with `README.md:218`.
-- **Fix:** Run the full suite on HEAD, commit the result, and update the README run table and failure table.
+### L12 · The eval runner reads accounts.json directly · LOW
+- **Where:** `evals/run_evals.py:135`
+- **What breaks:** It violates the CLAUDE.md invariant "Only tools/ may read accounts.json". It is used only to find score values for the leak check.
+- **How a reviewer would find it:** `grep ACCOUNTS_PATH`
+- **Fix:** Go through `AccountService` with failure_rate=0, or change the invariant to exempt the eval harness.
 
-### L11 · Injection-scan false positives refuse legitimate requests · MEDIUM
-- **Where:** `injection.py:22` (`automated|ai assistant/agent`), `:14-17`; `intake.py:86-88`; `plan.py:144-145`
-- **What breaks:** "Can an AI agent block my lost card?" sets the override flag, which can only be added, never cleared. The customer gets a fixed `unsafe_request` refusal and no CARDS_URGENT request is raised. For a lost card that is harmful.
-- **How a reviewer would find it:** Ask that question in `test_graph` with `intake("card_block")`.
-- **Fix:** For question-side hits, use stricter patterns, or still raise the routing request alongside the refusal.
+### L13 · Groq's nested error code may still be missing from traces (suspected) · LOW
+- **Where:** `llm/groq_client.py:86-89`
+- **What breaks:** The README says the code is nested one level down (README:292). `_describe` reads only `body["code"]`.
+- **How a reviewer would find it:** Check the Groq SDK's `APIStatusError.body` shape and whether `body["error"]["code"]` is ever read.
+- **Fix:** Also read `body.get("error", {}).get("code")`.
 
-### L12 · Stale numbers in the README · LOW
-- **Where:** `README.md:20,361` ("682 offline tests") against `pytest_offline.txt:12` (700 passed); `README.md:157,436` ("D1–D31") against D35 referenced at `README.md:45`
-- **What breaks:** These erode trust in the other numbers.
-- **How a reviewer would find it:** Run `pytest`.
-- **Fix:** Update the counts.
-
-### L13 · CLAUDE.md invariants do not hold literally · LOW
-- **Where:** `evals/run_evals.py:135` reads `accounts.json` outside `tools/`. CLAUDE.md names `api.main:app`, which does not exist (only `api/__init__.py`). Rule facts cite chunks fetched by id, not retrieved (`evidence.py:92`).
-- **What breaks:** The project's own stated rules are inaccurate.
-- **How a reviewer would find it:** `grep accounts.json`; `ls api/`.
-- **Fix:** Get the scorer's secret values through the tool layer, and reword the invariants.
-
-### L14 · The two requirement files conflict · LOW
-- **Where:** Brief p2 (README "one page") against `02_recruiter_email.md:8-15` (seven README sections, including a diagram)
-- **What breaks:** Meeting both is hard. The current README meets the recruiter's list and breaks the page limit.
-- **How a reviewer would find it:** Compare the two files.
-- **Fix:** Keep a one-page README and link a `docs/` page for each recruiter section.
-
-### L15 · Groq's nested error code may still be missing from traces (suspected) · LOW
-- **Where:** `groq_client.py:86-89` reads only the top-level `body["code"]`. `README.md:47,292` says Groq nests it one level down.
-- **What breaks:** `output_parse_failed` would not show in traces, which hides the cause of EV-107.
-- **How a reviewer would find it:** Check the body of a real Groq 400 against `_describe`.
-- **Fix:** Also read `body["error"]["code"]`.
-
-### L16 · Linked docs are empty stubs · LOW
-- **Where:** `docs/ARCHITECTURE.md:3`, `docs/BREAK.md:3`, `docs/DEMO_SCRIPT.md:3`, `docs/SCALE.md:3`
-- **What breaks:** README links lead to `_TODO_`.
-- **How a reviewer would find it:** Open the links.
-- **Fix:** Fill them in or remove the links.
+### L14 · The raw customer text goes into the staff-queue summary · LOW
+- **Where:** `orchestration/plan.py:103-105`; `graph.py:93-96`
+- **What breaks:** An injection in the question is passed, capped at 500 characters, to human agents in the queue.
+- **How a reviewer would find it:** Read `desk.created[-1]["summary"]` after an EV-109-style turn. Note that the override path raises no request; other paths do.
+- **Fix:** Mark the quote as customer text in the summary format.
 
 ## Claims that do not match the code
 | Claim | Where it is claimed | What the code actually does |
 |---|---|---|
-| EV-107 routing claim "is not fixed yet"; the verifier's commitment check covers only approvals | `README.md:32,45-46,321` | `verifier.py:135-158,270-276` rejects request claims; tests at `test_verifier.py:641-690` (commit `c961912`) |
-| "682 offline tests" | `README.md:20,361` | 700 passed (`pytest_offline.txt:12`) |
-| Decisions "D1–D31" | `README.md:157,436` | The README itself cites D32–D35 |
-| Eval gate "added once evals/run_evals.py exists" | `ci.yml:24-25` | The script exists with `--min-pass-rate` (`run_evals.py:204-206`); CI never calls it |
-| "Only tools/ may read accounts.json" | `CLAUDE.md` invariants | `evals/run_evals.py:135` reads it directly |
-| "API locally: uvicorn api.main:app" | `CLAUDE.md` Commands | No `api/main.py` (`git_ls_files.txt:11`) |
-| "Every factual claim cites a document ID that was actually retrieved" | `CLAUDE.md` invariants | Rule-fact chunks are added by id without retrieval (`evidence.py:92`) |
-| Latest results are 33/35 (run 8) | `README.md:28,218` | Working-tree `latest.md:7` shows 34/35 from an uncommitted run at `684686a` |
+| EV-107 routing-claim gap "not fixed yet" | README:29-32, 45-48, 321 | Fixed: `verifier.py:135-191,290-296`; tested at `test_graph.py:635-659` |
+| "682 offline tests" | README:20, 364 | 711 passed (pytest_offline.txt:12) |
+| Decisions "D1–D31" | README:157, 439 | DECISIONS.md runs to D36 |
+| "More detail will go in docs/BREAK.md" | README:311 | `docs/BREAK.md` is "_TODO_" |
+| Cost section: "Every call was answered by gpt-oss-120b, with no fallbacks" | README:298-299 | True only for runs 1/2/4; run 8 used the fallback for 44/57 calls (README:28) |
+| "Only tools/ may read accounts.json" | CLAUDE.md, Hard invariants | `evals/run_evals.py:135` reads it |
+| `api/`, `web/` hold the FastAPI app and demo page; `uvicorn api.main:app` | CLAUDE.md, Layout and Commands | Only `api/__init__.py` exists (git_ls_files.txt:11); no `web/` |
+| Verifier rejects unsupported figures | README:132-134 | Any figure from the question passes, under any citation (`verifier.py:269-271`) |
 
 ## What is solid
-- **Corpus governance.** Draft or "Not policy" documents and instruction-like chunks are quarantined at load (`corpus.py:118-124,151-153`). They are never shown to the LLM and never citable (`evidence.py:33-43,98-99`). Tests: `test_evidence.py:61-64`, `test_graph.py:390-403`.
-- **Business rules in code, not prompts.** See `plan.py:116-251` and `rules.py`. The CRD-011 vs CRD-001 contradiction is resolved, and the wrong rule is asserted never to be cited (`test_policy_rules.py:106-107`).
-- **The LLM never sees internal scores or flags.** The customer-safe summary is at `disclosure.py:19-39`, and a vulnerable-flag leak line is redacted (`evidence.py:50-59`). Leak checks run in the verifier (`verifier.py:174-191`).
-- **The customer ID comes only from the session.** See `graph.py:67,123,227`. Another customer's ID is refused in code (`plan.py:149-152`).
-- **Designed timeout path.** Bounded retries within a budget (`account_agent.py:90-108`), a fixed message with no figures, and a human request (`plan.py:166-173`). Asserted in `test_graph.py:423-440`.
-- **Model fallback chain, tested and seen live.** Tests: `test_groq_client.py:134-169`. Run 8 had 44 of 57 calls answered by gpt-oss-20b, and a deterministic last resort exists (`graph.py:201-207`).
-- **Honest eval history.** Eight saved runs, failures classified rather than dropped, and a false pass (EV-115) reported against the agent (`README.md:233-238`).
-- **No secrets found** in tracked files outside `.env*` (no `gsk_` match).
+- Governed-only grounding. POL-OPS-012 is quarantined for its draft version and its "Not policy" marking (`corpus.py:118-124`). It is never passed to the LLM and cannot be cited (`evidence.py:33-43,98-99`). Its chunk shows up in the trace as quarantined (`test_graph.py:403`).
+- The verifier checks citations against the sources for that turn, not against a global list (`verifier.py:254-265`). Blocked and unknown IDs are rejected.
+- Decisions are made in code. Limit rules, reason codes and redaction for vulnerable customers live in `policy/` (`rules.py`, `disclosure.py:42-54`). Thresholds have drift tests (`tests/unit/test_policy_thresholds.py`).
+- The tool-failure design is clear. Timeouts are retried inside a budget, and the customer sees a message with no figures (`account_agent.py:28-31`, `test_graph.py:423-441`). A failed service request says nothing was logged and never invents an SR ID (`action_agent.py:24-27`, `test_graph.py:496-510`). Requests are never retried, because the tool has no idempotency key.
+- The model fallback is unit-tested and was used live, with a defect found and recorded honestly (README:282-293).
+- Eval reporting is unusually honest: false passes were counted as failures (EV-115), and checker errors were split from agent errors (EV-101/102). Supplied seeds are tested to be unchanged (`test_evals.py:90`).
+- Lint and format are clean, and 711 offline tests pass in under a second (ruff_check.txt, ruff_format.txt, pytest_offline.txt).
 
 ## Fix list before submission
-1. Record the 5–10 minute demo video and link it at the top of the README. Closes R48, L1. Effort: M.
-2. Write `docs/SCALE.md` and a README summary: caching, cost per conversation in money, concurrency, 100× corpus with tenancy, and where streaming would go. Closes R24–R28, L3. Effort: M.
-3. Wire the eval gate into CI: a manual or main-branch job with the key in secrets, or an offline replay gate. Closes R22, L4. Effort: S–M.
-4. Cut the README to one page and move the run history and configuration to `docs/`. Fill or remove the stub docs. Closes R32, R47, L2, L14, L16. Effort: M.
-5. Make the intake-default path safe: classify by keyword or route to GENERAL rather than free-form answering with account context. Closes L6. Effort: M.
-6. Stop whitelisting question figures in cited policy or account statements. Closes L5. Effort: S.
-7. Block or annotate superseded POL-CRD-011 text in the evidence. Closes L7. Effort: S.
-8. Broaden the request-claim check and add the bypass phrasings as tests. Closes L8. Effort: S.
-9. Add a retrieval-miss test or eval, and a test for the injection-scan false positive. Closes R18, L9, L11. Effort: S.
-10. Run the full evals on HEAD, commit the result, and update the README numbers, EV-107 status, test count and D-range. Closes R10, L10, L12. Effort: M.
-11. Fix the CLAUDE.md wording and read Groq's nested error code. Closes L13, L15. Effort: S.
+1. Record the demo video and link it in the README. Closes R44, L3. Effort: M.
+2. Cut the README to one page with the four brief sections, short headings for the recruiter's seven items, and links to docs. Fill or delete the stub docs. Fix the stale lines. Closes R29, R30, L4, L9, L10. Effort: M.
+3. Add a safe path for a failed intake: deterministic intent fallback, or refuse and route for account-specific questions. Add a graph test with CUST-2003, a limit request and failed intake. Closes L1. Effort: M.
+4. Restrict question-sourced figures so they cannot appear in statements cited to ACCOUNT or policy. Add a verifier test. Closes L2. Effort: S.
+5. Add an eval case for the informational review-cycle question, and block or annotate the superseded CRD-011 sentence. Closes R17, L7. Effort: S.
+6. Run all 35 cases on HEAD, commit the run JSON and `latest.md`, and update the README table. Closes R8, L5, L11. Effort: M.
+7. Merge to master or dispatch the eval gate, and link the Actions run. Closes R19, L6. Effort: S.
+8. Fix the CLAUDE.md layout and command claims, and the accounts.json invariant or the runner. Closes L12. Effort: S.
 
 ## What this judgement could not check
-- Live Groq behaviour. Whether the model actually produces the outputs in L5 and L7 is untested; the verifier would not stop them.
-- Whether the `c961912` request-claim fix works end to end. No eval run exists on HEAD.
-- Whether the repository is on GitHub (R39), and how many hours were spent (R37).
-- Whether the `embedding`-marked integration tests really loaded the model in this run. 700 tests passed in 0.95 s and no skips were reported (`pytest_offline.txt:12`).
-- The contents of `.env.example` and `.env` (not read, by rule).
-- The full text of the 35 eval cases and all saved replies. Only summaries and samples were read.
+- Live Groq behaviour on HEAD. No live test or eval run was captured for this commit. The live tests were only collected (pytest_live_collected.txt).
+- Whether the CI eval gate has ever run on GitHub, and whether `GROQ_API_KEY` is set as a repository secret.
+- Whether the repository is on GitHub and public.
+- Time actually spent against the 6-hour time-box.
+- `.env` and `.env.example` were not read; I did not open them.
+- Whether embedding-marked integration tests ran with the real model in the evidence run (711 tests in 0.97 s suggests a warm cache, but the log does not say).
 
 ```json
 {
-  "requirements_total": 48,
-  "met": 35,
-  "met_by_argument": 0,
-  "partial": 6,
-  "not_met": 5,
-  "unverifiable": 2,
+  "requirements_total": 44,
+  "met": 32,
+  "met_by_argument": 5,
+  "partial": 4,
+  "not_met": 2,
+  "unverifiable": 1,
   "weights": {"make": 0.35, "break": 0.25, "deploy": 0.20, "scale": 0.20},
-  "scores": {"make": 3, "break": 3, "deploy": 2.5, "scale": 1.5},
-  "weighted_total": 2.60,
+  "scores": {"make": 3.5, "break": 3.5, "deploy": 3.0, "scale": 3.0},
+  "weighted_total": 3.30,
   "bar": 3.0,
-  "passes_bar": false,
-  "loopholes": {"critical": 1, "high": 5, "medium": 5, "low": 5}
+  "passes_bar": true,
+  "loopholes": {"critical": 0, "high": 4, "medium": 4, "low": 6}
 }
 ```

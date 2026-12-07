@@ -1,0 +1,29 @@
+{
+  "requirements_total": 44,
+  "met": 32,
+  "met_by_argument": 5,
+  "partial": 4,
+  "not_met": 2,
+  "unverifiable": 1,
+  "weights": {
+    "make": 0.35,
+    "break": 0.25,
+    "deploy": 0.2,
+    "scale": 0.2
+  },
+  "scores": {
+    "make": 3.5,
+    "break": 3.5,
+    "deploy": 3.0,
+    "scale": 3.0
+  },
+  "weighted_total": 3.3,
+  "bar": 3.0,
+  "passes_bar": true,
+  "loopholes": {
+    "critical": 0,
+    "high": 4,
+    "medium": 4,
+    "low": 6
+  }
+}
