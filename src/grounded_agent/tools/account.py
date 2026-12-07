@@ -52,7 +52,7 @@ class AccountService:
         """The ids of the demo accounts, for the demo page's customer picker. Not one of the
         two supplied tools: it returns ids only, never account data, and is not simulated as
         slow or flaky."""
-        raise NotImplementedError
+        return sorted(self._accounts)
 
 
 @functools.cache
