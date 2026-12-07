@@ -120,6 +120,7 @@ def plan_turn(
     question: str,
     as_of: date,
     queues: Mapping[str, Queue],
+    classified: bool = True,  # False when intake fell back to its default label (D37)
 ) -> TurnPlan:
     intent = intake.intent
     base = TurnPlan(
@@ -158,6 +159,24 @@ def plan_turn(
             direct=_refusal("not_covered"),
             show_account_message=True,
             notes=("customer not found",),
+        )
+
+    # 2b. Intake could not label the message (D37). Without an intent no rule can apply, and
+    #     POL-SVC-006 sends a request that cannot be categorised with confidence to GENERAL
+    #     for a human: "guessing a category is a defect". So the LLM does not answer either.
+    #     The respond node gives the safe refusal, as when the LLM is down.
+    if not classified:
+        return plan(
+            use_llm=False,
+            request=RequestPlan(
+                None,
+                _summary(
+                    "unclassified",
+                    question,
+                    "Intake could not classify this message, so no answer was attempted.",
+                ),
+            ),
+            notes=("intake unclassified",),
         )
 
     account = lookup.account if lookup.status == "ok" else None
