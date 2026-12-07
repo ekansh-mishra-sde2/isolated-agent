@@ -48,6 +48,12 @@ class AccountService:
         # Return a copy so no caller can mutate the store other callers read.
         return copy.deepcopy(record)
 
+    def customer_ids(self) -> list[str]:
+        """The ids of the demo accounts, for the demo page's customer picker. Not one of the
+        two supplied tools: it returns ids only, never account data, and is not simulated as
+        slow or flaky."""
+        raise NotImplementedError
+
 
 @functools.cache
 def default_account_service() -> AccountService:
