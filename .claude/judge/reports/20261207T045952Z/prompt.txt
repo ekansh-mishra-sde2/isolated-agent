@@ -1,0 +1,20 @@
+Judge this repository against its requirements, following your instructions.
+
+Repository root: /Users/ekanshmishra/Codes/businessnext-grounded-agent
+Today's date: 2026-12-07
+
+Requirement files (read every one in full):
+- /Users/ekanshmishra/Codes/businessnext-grounded-agent/.claude/judge/requirements/01_GenAI_LLM_Engineer_Brief.pdf
+- /Users/ekanshmishra/Codes/businessnext-grounded-agent/.claude/judge/requirements/02_recruiter_email.md
+
+Evidence pack captured just before you started (read every file): /Users/ekanshmishra/Codes/businessnext-grounded-agent/.claude/judge/reports/20261207T045952Z/evidence/
+- 00_run_info.txt
+- git_log.txt
+- git_ls_files.txt
+- git_status.txt
+- pytest_live_collected.txt
+- pytest_offline.txt
+- ruff_check.txt
+- ruff_format.txt
+
+Reply with the report only.

@@ -1,0 +1,3 @@
+$ uv run --frozen ruff format --check --no-cache .
+116 files already formatted
+[exit code: 0]
