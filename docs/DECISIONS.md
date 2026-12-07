@@ -373,7 +373,7 @@ Groq part run on 2026-12-06 with `scripts/spike_groq.py`. Raw results: `docs/spi
   - An offline gate that replays saved replies through the scorer would be cheaper and deterministic, but it tests the scorer, not the model.
 
 ## D37. Request claims are rejected, and a turn intake cannot label goes to a human
-Found by the requirements judge (`.claude/judge/`) and by run 8 (D35). Fixed test-first; not yet re-run live.
+Found by the requirements judge (`.claude/judge/`) and by run 8 (D35). Fixed test-first, and re-run live in runs 10 and 11 (D38).
 - **Request claims (verifier):** a statement may not say a request was or will be raised, routed, logged, escalated or processed, in any of these forms: "your request will be routed", "I've raised", "we will raise", "the Payments team is processing your change", "this is with our Disputes team now". Only code confirms a request, after raising it (D26). Negated clauses ("no request has been raised yet") and descriptions of how a kind of request is routed still pass. A violation is fed back for one regeneration (D21).
   - **Replay:** all 228 saved replies were run through the check. It catches run 8's EV-107 reply. It also rejects "We will raise a dispute request" (EV-007 and EV-122 in a later run), which the code-added confirmation already says.
 - **Unlabelled turns (planner):** when intake fails or returns invalid output, the planner gets `classified=False`. After the checks that need no intent (injection, another customer, unknown customer), the turn plans no LLM call and a GENERAL request. The reply is the safe refusal, as when the LLM is down.
@@ -383,3 +383,24 @@ Found by the requirements judge (`.claude/judge/`) and by run 8 (D35). Fixed tes
   - When intake fails, even a general question gets a refusal and waits for a colleague, and the refusal text ("I can't answer that from our card policies") is the LLM-down wording, not "I couldn't classify that".
   - The request-claim check is still pattern-based; a new phrasing could get past it.
   - A keyword backstop classifier could rescue some unlabelled turns, but it would be guessing, which the routing policy forbids.
+
+## D38. Runs 9–11: the D37 fixes hold, and what an unlabelled turn costs
+Three full runs of the 35 cases on 7 Dec. Every reply in runs 10 and 11 was read.
+- **Run 9** (`684686a`, 04:27 UTC) has the same agent code as run 8, with every call on gpt-oss-120b. It scored 34/35, and only EV-119 failed. It is the baseline before D37.
+- **Run 10** (`1cf2ba4`, 06:04 UTC, started outside the session that wrote this) is the first full run on the D37 fixes, again with every call on gpt-oss-120b.
+  - **34/35**, with all 12 supplied cases passing. EV-119 raised the card block and left out the fee question, as expected (D24).
+  - The request-claim check rejected no draft, so there were no regenerations. EV-007 and EV-122 no longer wrote "We will raise…".
+  - One weak reply: EV-010's travel-insurance refusal is followed by the Classic card's revolve rate. It is correct and cited but off the question: the padding pattern of D35, here inside a refusal.
+- **Run 11** (`1cf2ba4`, 06:13 UTC) is the same code. It overlapped run 10 for about four minutes, and each run paced itself without knowing about the other. gpt-oss-120b returned 429s on two early calls and on every intake call from EV-119 on. By then the day's runs had used over 200K tokens on it, past Groq's documented daily limit.
+  - **32/35 as scored;** 11/12 supplied.
+  - **EV-005 is a scorer miss.** "capped at 1.25x your current limit" is right, but `textmatch.contains` doesn't match "1.25" when a letter x follows. It does match "1.25×", "1.25 x" and "1.25 times". Counting it as a pass, the score is 33/35.
+  - **EV-119 and EV-120 took the D37 path live.** gpt-oss-120b returned 429s and gpt-oss-20b returned `output_parse_failed`, so neither turn got a label. Each got the safe refusal and a GENERAL request, with no LLM call: no invented answer and no false routing claim.
+- **What run 11 shows D37 costs:**
+  - **EV-120** (due date and minimum payment), which run 10 answered from the account, waits for a colleague.
+  - **EV-119 opens with a lost card.** Unlabelled, it went to GENERAL (1 working day) instead of CARDS_URGENT (4 hours). D37 rejected a keyword backstop as guessing a category, which POL-SVC-006 calls a defect.
+  - **The open question** is whether a narrow backstop for lost or stolen cards is worth that guess, given what a 20-hour delay on a lost card means. Fixing intake on gpt-oss-20b (D35) would make fewer turns unlabelled either way.
+- **Spot check before run 11, not saved in the repo.** With gpt-oss-20b as the main model, EV-115 lost its label and took the D37 path correctly. Separately, on gpt-oss-120b, the request-claim check rejected EV-122's first draft ("We will raise a dispute request…"). The regeneration passed, at 5,515 tokens and 6.5 s against 2,972 tokens and 2.8 s in run 9.
+- **Open:**
+  - fix the scorer for "1.25x" in its own test-first commit;
+  - decide on the lost-card backstop;
+  - fix intake on gpt-oss-20b (D35).
