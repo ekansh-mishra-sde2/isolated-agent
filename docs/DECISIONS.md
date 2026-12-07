@@ -434,7 +434,9 @@ Built test-first (`823ad08` red, `277856e` green; `5af9e18` red, `ceea866` green
   - **The ONNX default was the bottleneck.** It starts a thread per host core, and on 0.1 CPU that meant 143 s to start and 9.8 s per retrieval.
   - **With `EMBEDDING_THREADS=1`:** 45 s to start (model load 2.5 s, corpus embedding about 27 s), 0.02 s per retrieval, 3 s for a routing turn, and about 275 MB of memory.
   - **Cost:** a slower start on a full machine, where the default would be faster. The image sets 1 because the free host is the target.
+- **Deployed on 7 Dec 2026** at https://grounded-card-agent.onrender.com, from `master`, with this Blueprint.
+  - `/health` returned 200, and ten eval questions asked on the live site got their expected outcomes.
+  - gpt-oss-120b's daily limit was nearly used up that day, so most calls ran on gpt-oss-20b. EV-004 needed a second try: the first lost its intake label and went to a human as designed (D37).
 - **Not done:**
   - **Corpus vectors at build time,** which would cut the 45 s start.
-  - **A deploy actually run on Render:** that needs the user's account.
   - **Streaming:** see the README.

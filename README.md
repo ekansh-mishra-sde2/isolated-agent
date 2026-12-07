@@ -1,9 +1,9 @@
 # Grounded Card-Service Agent
 
 > **Status (7 Dec 2026).**
-> - **Built and tested:** the agent pipeline, the Groq client, the eval suite run against the real models, the HTTP API and demo page, and the Docker image with `docker compose up`.
-> - **Ready but not deployed yet:** a free Render deployment (`render.yaml`); see [Run it on the web for free](#run-it-on-the-web-for-free).
-> - **Not done yet:** the demo video.
+> - **Live demo:** https://grounded-card-agent.onrender.com, on Render's free tier. After 15 minutes without traffic it sleeps, and the next visit can wait a minute or more while it wakes. See [Run it on the web for free](#run-it-on-the-web-for-free).
+> - **Built and tested:** the agent pipeline, the Groq client, the eval suite run against the real models, the HTTP API and demo page, and the Docker image with `docker compose up`. The CI eval gate (live Groq, a 90% pass rate needed) passed on the merge to `master` ([run](https://github.com/ekansh-mishra-sde2/isolated-agent/actions/runs/47767970771)).
+> - **Not done yet:** the demo video. Its script is in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
 >
 > Every result quoted here comes from a run that is committed in this repo.
 
@@ -18,7 +18,7 @@ A banking card-service agent that answers a customer's question using **only** a
   - a verifier that checks every draft, and service-request routing;
   - assembly of the reply.
 - **Grounding:** the customer id always comes from the session, never from the LLM. Every statement the customer sees has passed the verifier and carries a citation to a governed policy section or to the customer's own account data.
-- **Measured:** 715 offline tests, a Groq model check (spike), and 35 eval cases run against the real models. The 35 are the 12 supplied cases plus 23 of my own.
+- **Measured:** 743 offline tests, a Groq model check (spike), and 35 eval cases run against the real models. The 35 are the 12 supplied cases plus 23 of my own.
   - Run 5 scored **32/35**. All 12 supplied cases pass.
   - Two of its failures were errors in my checks, not in the agent (EV-101, EV-102). The checks were fixed in separate commits, and the same saved replies re-score **34/35**. The one real failure is the known two-question gap (EV-119).
   - I read every reply. Run 5 is the first run after fixing the two weak replies that run 4 found:
@@ -47,7 +47,7 @@ A banking card-service agent that answers a customer's question using **only** a
 
 ## 3. What I would do next, given another day
 
-1. Deploy the image to Render's free tier (`render.yaml` is ready), and bake the corpus vectors into the image so a cold start on 0.1 CPU drops below the measured 45 s ([D39](docs/DECISIONS.md)).
+1. Bake the corpus vectors into the image, so a cold start on Render's 0.1 CPU drops below the measured 45 s ([D39](docs/DECISIONS.md)).
 2. Finish the EV-107 failure path found in run 8 ([D35](docs/DECISIONS.md)). Request claims and unlabelled turns are fixed ([D37](docs/DECISIONS.md)), and the fix held in runs 10 and 11 ([D38](docs/DECISIONS.md)). Still to do:
    - record Groq's nested error code in the trace;
    - stop intake on the fallback model losing its label, so fewer turns need a human;
@@ -463,6 +463,12 @@ The customer id comes from the request body, which stands in for a signed-in ses
 - It sleeps after 15 minutes without traffic, and the next visitor waits while it wakes.
 - 750 free instance hours a month.
 
+**This repo's deployment:** https://grounded-card-agent.onrender.com, built from `master`; each push to `master` redeploys it. Checked on 7 Dec 2026:
+- `/health` returned 200.
+- Ten eval questions asked on the live site each got their expected outcome: EV-001 to EV-004, EV-007, EV-010, EV-012, EV-109, EV-111 and EV-118.
+- That day's eval runs had nearly used up gpt-oss-120b's daily limit, so most calls ran on gpt-oss-20b.
+- On its first try, EV-004 got no intake label and went to a human as designed ([D37](docs/DECISIONS.md)). Asked again, it was declined correctly.
+
 **Steps:**
 1. Push this repository to GitHub.
 2. In the Render dashboard, choose **New → Blueprint** and pick the repository. Render reads [render.yaml](render.yaml): one Docker web service on the free plan in Singapore, with `/health` as its health check.
@@ -510,6 +516,7 @@ data/             supplied corpus, accounts, tool contracts, seed cases (read-on
 
 The whole build was test-first. For each part, the failing tests were committed before the implementation, and the implementation commit leaves the tests unchanged. When a test or eval expectation was wrong, it was fixed in a separate commit that explains why. `git log` shows each red/green pair.
 
-## Demo video
+## Demo
 
-_Not recorded yet._
+- **Live:** https://grounded-card-agent.onrender.com. Pick a customer, type a question or click an example, and see the reply, its citations and the trace.
+- **Video:** not recorded yet. The script is in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md); each scene in it was checked on 7 Dec 2026.
