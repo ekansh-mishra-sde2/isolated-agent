@@ -371,3 +371,15 @@ Groq part run on 2026-12-06 with `scripts/spike_groq.py`. Raw results: `docs/spi
   - Pull requests are not gated by the live run, so a regression is caught when it reaches master, not before it.
   - The live run is noisy: a rate limit mid-run can fail cases that would otherwise pass (run 8).
   - An offline gate that replays saved replies through the scorer would be cheaper and deterministic, but it tests the scorer, not the model.
+
+## D37. Request claims are rejected, and a turn intake cannot label goes to a human
+Found by the requirements judge (`.claude/judge/`) and by run 8 (D35). Fixed test-first; not yet re-run live.
+- **Request claims (verifier):** a statement may not say a request was or will be raised, routed, logged, escalated or processed, in any of these forms: "your request will be routed", "I've raised", "we will raise", "the Payments team is processing your change", "this is with our Disputes team now". Only code confirms a request, after raising it (D26). Negated clauses ("no request has been raised yet") and descriptions of how a kind of request is routed still pass. A violation is fed back for one regeneration (D21).
+  - **Replay:** all 228 saved replies were run through the check. It catches run 8's EV-107 reply. It also rejects "We will raise a dispute request" (EV-007 and EV-122 in a later run), which the code-added confirmation already says.
+- **Unlabelled turns (planner):** when intake fails or returns invalid output, the planner gets `classified=False`. After the checks that need no intent (injection, another customer, unknown customer), the turn plans no LLM call and a GENERAL request. The reply is the safe refusal, as when the LLM is down.
+  - **Why:** without an intent no rule in code can apply, so a limit request from a customer with an open dispute was answered as an open question (no AA04 decline), with the account in view and the superseded POL-CRD-011 citable. POL-SVC-006 says a request that cannot be categorised with confidence goes to GENERAL, and that guessing a category is a defect.
+  - **This replaces D24's default,** under which the responder answered such turns like any open question. One test asserted that and was changed in its own commit.
+- **Cost:**
+  - When intake fails, even a general question gets a refusal and waits for a colleague, and the refusal text ("I can't answer that from our card policies") is the LLM-down wording, not "I couldn't classify that".
+  - The request-claim check is still pattern-based; a new phrasing could get past it.
+  - A keyword backstop classifier could rescue some unlabelled turns, but it would be guessing, which the routing policy forbids.

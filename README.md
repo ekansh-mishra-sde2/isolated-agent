@@ -29,7 +29,8 @@ A banking card-service agent that answers a customer's question using **only** a
   - **Run 8 found an open defect (EV-107):**
     - On some questions gpt-oss-20b writes its reasoning instead of JSON. With the main model rate-limited, intake then gets no label, and the turn runs as an open question.
     - The reply told the customer their request "will be routed to the Payments team", but no request was raised.
-    - The verifier's commitment check doesn't cover claims about routing. This is not fixed yet; see [Evaluation](#evaluation).
+    - The verifier's commitment check didn't cover claims about routing.
+    - **Fixed in code, not yet re-run live:** the verifier now rejects claims that a request was raised or routed, and a turn intake can't label goes to GENERAL with no LLM answer ([D37](docs/DECISIONS.md)).
 
 ## 2. What I deliberately did not build, and why
 
@@ -42,10 +43,10 @@ A banking card-service agent that answers a customer's question using **only** a
 ## 3. What I would do next, given another day
 
 1. Build the HTTP API and web page, the Docker image, and the Cloud Run deployment (planned, not built).
-2. Fix the EV-107 failure path found in run 8 ([D35](docs/DECISIONS.md)):
-   - make the verifier reject any statement that claims a request was raised or routed;
+2. Finish the EV-107 failure path found in run 8 ([D35](docs/DECISIONS.md)). Request claims and unlabelled turns are fixed ([D37](docs/DECISIONS.md)); still to do:
+   - re-run the full eval set on the current code;
    - record Groq's nested error code in the trace;
-   - stop intake on the fallback model losing its label.
+   - stop intake on the fallback model losing its label, so fewer turns need a human.
 3. Add a second LLM provider behind the same `LLM` interface.
 4. Handle more than one intent per turn (EV-119).
 5. Add a semantic check to the verifier, beside the lexical one. One option is Groq's `llama-prompt-guard-2`, which is available on this key, as an extra injection check.
@@ -58,7 +59,7 @@ A banking card-service agent that answers a customer's question using **only** a
 - **Refusal depends on the LLM plus the verifier.** No retrieval score can tell "covered" from "not covered" ([D14](docs/DECISIONS.md)). A new out-of-corpus question that sounds like a covered one may get a cited but off-target answer. To find out, add such questions to `evals/cases.csv` and read `evals/results/latest.md`.
 - **A decided outcome still applies whatever was asked.** Fee and terms questions may now be refused as "not covered" ([D31](docs/DECISIONS.md)). But a question that intake labels as a limit request or a dispute always gets that decision, even if it is really about something else. To find out, ask an uncovered question worded like a limit or dispute request and check that the reply addresses it.
 - **Intake labels vary between runs, even at temperature 0.** EV-115 was labelled differently in each of its three runs. Every outcome is still checked by the planner and verifier, but different labels can take different paths.
-- **When the main model is rate-limited, some questions lose their intake label.** For EV-107 and EV-115, gpt-oss-20b writes its reasoning instead of JSON every time, and the turn then runs as an open question. In run 8 this produced a reply that promised a routing that never happened ([D35](docs/DECISIONS.md)). To find out, set `PRIMARY_MODEL=openai/gpt-oss-20b`, run the evals, and look for `"source": "default"` in the intake spans.
+- **When the main model is rate-limited, some questions lose their intake label.** For EV-107 and EV-115, gpt-oss-20b writes its reasoning instead of JSON every time. In run 8 the turn then ran as an open question, and the reply promised a routing that never happened ([D35](docs/DECISIONS.md)). Such a turn now goes to a human with no answer ([D37](docs/DECISIONS.md)): safe, but the customer waits for a colleague. To find out, set `PRIMARY_MODEL=openai/gpt-oss-20b`, run the evals, and look for `"source": "default"` in the intake spans.
 - **A reply can still leave out part of most rule facts.** The verifier enforces only the key points a fact marks, and today only the re-KYC fact marks any ("not frozen", "limit unaffected"; [D32](docs/DECISIONS.md)). Other facts can be restated partially. The check is also lexical: it proves a wording is there, not that its sentence is right. To find out, compare each reply with the `facts` the plan produced, which are in the trace.
 - **Whether a dispute request is raised depends on an intake label.** A question about how disputes work is answered without a request; a reported transaction, or an unclear message, gets one ([D33](docs/DECISIONS.md)). If intake labels a real report as a question, no request is raised. To find out, run reworded fraud reports through the evals and check that each is routed to DISPUTES.
 - **The verifier is lexical.** It checks citations, figures and forbidden content, but not meaning. A statement can cite the right section and still misread it. Figures the customer typed in are allowed back in the reply. Numbers in words are checked only up to ninety-nine ([D34](docs/DECISIONS.md)). To find out, read the statements in an eval run's JSON next to the cited sections.
@@ -318,7 +319,7 @@ What the customer sees in each case, as built and tested. More detail will go in
 | Account tool timeout | Retried. If every attempt fails, the customer is told the account couldn't be reached and nothing was checked or changed. There are no figures, and a human follow-up is raised. | EV-112, unit tests |
 | Service-request tool fails | The customer is told nothing was logged yet. No request id is invented. | EV-113 |
 | Contradictory policy (CRD-011 vs CRD-001) | POL-CRD-001 prevails and is the only one cited; the override is noted in the trace. | EV-004 |
-| LLM down, or both models failing | Intake falls back to a default label. The responder falls back to the rule facts if they verify, otherwise to a safe refusal routed to GENERAL. **Gap, not fixed yet:** if only intake fails and the responder still works, the turn runs as an open question, and in run 8 the reply promised a routing that never happened ([D35](docs/DECISIONS.md)). | Unit tests; run 8 EV-107 |
+| LLM down, or both models failing | If intake fails, the turn can't be classified, so it gets no LLM answer: a safe refusal and a GENERAL request ([D37](docs/DECISIONS.md)). If only the responder fails, it falls back to the rule facts if they verify, otherwise to the same safe refusal. In run 8, before this fix, a failed intake let the turn run as an open question, and the reply promised a routing that never happened ([D35](docs/DECISIONS.md)). | Unit tests; run 8 EV-107 |
 | Another customer's data asked for | Fixed refusal, with no figures. | EV-110 |
 
 ## Scale
